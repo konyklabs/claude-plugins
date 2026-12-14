@@ -195,6 +195,32 @@ effort costs 2x Sonnet 5, not the 2.5x the worker-model comment assumed
 when it was written; `worker_model` is still Sonnet, and the comment says
 why.
 
+### Price table refresh (2026-12-14)
+
+`pricing.json` had not been checked since 2026-09-27, and a new minor
+version was priced silently by its parent's row: Fable 5.2 landed on Fable 5
+by longest prefix and paid its $1.00 cache read, five times the real $0.20.
+Every row was checked against the live pricing page
+(https://platform.claude.com/docs/en/about-claude/pricing, fetched
+2026-12-14). Fable 5.2 and Mythos 5.2 ($8/$40, cache read $0.20), Sonnet 5.5
+($2/$10, cache read $0.10) and Haiku 5.5 got rows; the existing rows were
+correct. The `fable`, `sonnet` and `haiku` aliases moved to the new rows;
+`opus` stays on Opus 5.5. Opus 5.5 against Sonnet 5.5 is still 2x.
+
+Haiku 5.5 has two tiers chosen per request by prompt length (input, cache
+reads and both cache-write tiers): at most 100,000 tokens pays $0.10/$0.50,
+more pays $0.50/$2.50. `Pricing.cost_usd` already prices one usage record at
+a time, so the tier is chosen per request (`Pricing.rates`). The row's top
+level is the dearer tier and the short-prompt rates are nested, so any path
+that misses the tier logic over-prices rather than under-prices.
+
+A model id that reaches a row only by a version suffix (`claude-fable-5-3`
+on `claude-fable-5`) is still priced by that row, and is now named in the
+per-turn readout, the `status` report and the status line with the row it
+was priced as (`Pricing.inherited`). A release date on a row
+(`claude-opus-5-5-20260927`) is that row and is not flagged; an id with no
+row at all is still charged at the top rate and listed as unpriced.
+
 ### The brief: interview, then lint
 
 The flow above is only as good as the brief it starts from, and a
@@ -675,6 +701,8 @@ Not verified:
   reported compliantly, so the block path is covered by unit tests only.
 - Prices were taken from the Claude API skill's table (cached 2026-06-24)
   and the Fable 5.1 migration notes, not from the live pricing page.
+  2026-12-14: every row was checked against the live pricing page; see
+  "Price table refresh (2026-12-14)".
 - The brief skill's `model: sonnet` override across the `AskUserQuestion`
   round-trips within one turn: the docs say the override applies to the
   invoking turn and are silent on whether a question round-trip ends it.

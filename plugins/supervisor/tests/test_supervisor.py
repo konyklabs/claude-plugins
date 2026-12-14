@@ -119,7 +119,6 @@ def test_pricing_resolves_longest_prefix_and_aliases():
     p = supervisor.Pricing.load()
     assert p.resolve("claude-fable-5-1") == "claude-fable-5-1"
     assert p.resolve("claude-fable-5") == "claude-fable-5"
-    assert p.resolve("fable") == "claude-fable-5-1"
     assert p.resolve("claude-sonnet-5") == "claude-sonnet-5"
     assert p.resolve("no-such-model") is None
     # Claude Code resolved the opus alias to Opus 5.5 in a session transcript on
@@ -128,6 +127,108 @@ def test_pricing_resolves_longest_prefix_and_aliases():
     assert p.resolve("opus") == "claude-opus-5-5"
     assert p.resolve("claude-opus-5-5") == "claude-opus-5-5"
     assert p.resolve("claude-opus-5") == "claude-opus-5"
+
+
+# List prices from https://platform.claude.com/docs/en/about-claude/pricing,
+# fetched 2026-12-14: (input, 5m write, 1h write, cache read, output).
+ROWS_2026_12_14 = {
+    "claude-fable-5-2": (8, 10, 16, 0.20, 40),
+    "claude-mythos-5-2": (8, 10, 16, 0.20, 40),
+    "claude-sonnet-5-5": (2, 2.50, 4, 0.10, 10),
+}
+
+
+@pytest.mark.parametrize("model", sorted(ROWS_2026_12_14))
+def test_new_rows_resolve_to_themselves_at_list_price(model):
+    p = supervisor.Pricing.load()
+    inp, w5, w1h, read, out = ROWS_2026_12_14[model]
+    assert p.priced_key(model) == (model, True)
+    assert p.inherited(model) is None
+    assert p.models[model] == {"input": inp, "output": out, "cache_write_5m": w5, "cache_write_1h": w1h, "cache_read": read}
+
+
+def test_aliases_follow_the_2026_12_14_table():
+    p = supervisor.Pricing.load()
+    assert p.resolve("fable") == "claude-fable-5-2"
+    assert p.resolve("sonnet") == "claude-sonnet-5-5"
+    assert p.resolve("haiku") == "claude-haiku-5-5"
+    assert p.resolve("opus") == "claude-opus-5-5"
+    assert all(p.inherited(a) is None for a in ("fable", "sonnet", "haiku", "opus"))
+
+
+def test_haiku_5_5_is_priced_per_request_by_prompt_length():
+    """Haiku 5.5 has two tiers chosen per request: a prompt of at most
+    100,000 tokens, counting input, cache reads and cache writes, pays the
+    short rate; one token more pays the long rate for the whole request."""
+    p = supervisor.Pricing.load()
+    assert p.resolve("claude-haiku-5-5") == "claude-haiku-5-5"
+    short = usage(inp=40_000, w5=30_000, w1h=10_000, read=20_000, out=1_000_000)  # prompt 100,000
+    assert p.cost_usd("claude-haiku-5-5", short) == pytest.approx(
+        (40_000 * 0.10 + 30_000 * 0.125 + 10_000 * 0.20 + 20_000 * 0.01 + 1_000_000 * 0.50) / 1_000_000)
+    long = usage(inp=40_001, w5=30_000, w1h=10_000, read=20_000, out=1_000_000)  # prompt 100,001
+    assert p.cost_usd("claude-haiku-5-5", long) == pytest.approx(
+        (40_001 * 0.50 + 30_000 * 0.625 + 10_000 * 1.0 + 20_000 * 0.05 + 1_000_000 * 2.50) / 1_000_000)
+    # cache reads alone push a tiny input over the line
+    assert p.rates("claude-haiku-5-5", usage(inp=10, read=100_000))["input"] == 0.5
+    assert p.rates("claude-haiku-5-5", usage(inp=10, read=99_990))["input"] == 0.1
+    # and the flat cache-write total counts when the breakdown is absent
+    flat = {"input_tokens": 1, "cache_creation_input_tokens": 100_000}
+    assert p.rates("claude-haiku-5-5", flat)["input"] == 0.5
+    # a record that does not report its input cannot prove a short prompt
+    assert p.rates("claude-haiku-5-5", {"output_tokens": 1})["output"] == 2.5
+    # outputs do not count toward the prompt
+    assert p.rates("claude-haiku-5-5", usage(inp=100_000, out=5_000_000))["input"] == 0.1
+
+
+def test_new_minor_version_is_priced_by_its_parent_row_and_flagged(env):
+    """claude-fable-5-3 has no row. Longest prefix lands it on claude-fable-5
+    (not on claude-fable-5-2: "claude-fable-5-3" does not start with it), so
+    it is priced, never free, and the readout names the row it borrowed."""
+    p = supervisor.Pricing.load()
+    assert p.priced_key("claude-fable-5-3") == ("claude-fable-5", True)
+    assert p.inherited("claude-fable-5-3") == "claude-fable-5"
+    tp = make_session(env["tmp"], main_lines=assistant_lines("m1", "claude-fable-5-3", usage(out=100_000), blocks=1))
+    led = ledger_for(tp)
+    assert led.expensive_spend(supervisor.DEFAULTS) == pytest.approx(5.0)
+    assert led.state["inherited_models"] == {"claude-fable-5-3": "claude-fable-5"}
+    assert led.state["unpriced_models"] == []
+    assert "priced by prefix: claude-fable-5-3 as claude-fable-5" in led.readout(supervisor.DEFAULTS)
+    assert "claude-fable-5-3 as claude-fable-5" in led.report(supervisor.DEFAULTS)
+    led.save()
+    r = run_cli(env, ["statusline"], stdin=json.dumps({"session_id": "sess1", "model": {"display_name": "Fable"}}))
+    assert "priced by prefix: claude-fable-5-3 as claude-fable-5" in r.stdout
+
+
+@pytest.mark.parametrize("model,row", [
+    ("claude-fable-5-2-20261101", "claude-fable-5-2"),
+    ("claude-opus-5-5-20260927", "claude-opus-5-5"),
+    # "-latest" and a bracketed context-window tag name the same row, alone or after a date.
+    ("claude-haiku-5-5-latest", "claude-haiku-5-5"),
+    ("claude-opus-5-5[1m]", "claude-opus-5-5"),
+    ("claude-fable-5-2-20261101[1m]", "claude-fable-5-2"),
+])
+def test_dated_snapshot_of_a_row_is_that_row_and_not_flagged(env, model, row):
+    p = supervisor.Pricing.load()
+    assert p.priced_key(model) == (row, True)
+    assert p.inherited(model) is None
+    tp = make_session(env["tmp"], main_lines=assistant_lines("m1", model, usage(out=1000), blocks=1))
+    led = ledger_for(tp)
+    assert led.state["inherited_models"] == {}
+    assert "priced by prefix" not in led.readout(supervisor.DEFAULTS)
+    assert "another version" not in led.report(supervisor.DEFAULTS)
+
+
+def test_wholly_unknown_model_still_prices_at_the_top_rate_and_is_flagged(env):
+    p = supervisor.Pricing.load()
+    u = usage(inp=1_000_000, out=1_000_000, w5=1_000_000, w1h=1_000_000, read=1_000_000)
+    assert p.priced_key("no-such-model") == ("claude-fable-5-1", False)
+    assert p.cost_usd("no-such-model", u) == pytest.approx(10 + 50 + 12.5 + 20 + 0.25)
+    assert p.inherited("no-such-model") is None  # flagged as unpriced, not as inherited
+    tp = make_session(env["tmp"], main_lines=assistant_lines("m1", "no-such-model", usage(out=1000), blocks=1))
+    led = ledger_for(tp)
+    assert led.state["unpriced_models"] == ["no-such-model"]
+    assert led.state["inherited_models"] == {}
+    assert "unpriced (charged at the top rate): no-such-model" in led.readout(supervisor.DEFAULTS)
 
 
 def test_opus_5_5_is_priced_below_opus_5():
@@ -2819,3 +2920,10 @@ def test_capture_failure_never_costs_the_turn(env, monkeypatch):
     out = supervisor.h_user_prompt(_prompt_hook(tp, "No, that's not what I meant at all, keep it inline.", env["project"]), supervisor.DEFAULTS, led)
     assert isinstance(out, dict)
 
+
+
+@pytest.mark.parametrize("model", ["claude-fable-5-2-1", "claude-fable-5-2-preview", "claude-opus-5-5-2026"])
+def test_a_suffix_that_is_not_a_date_or_tag_is_still_flagged(model):
+    # Only the three shapes that name the same row are exempt; a further
+    # version or a truncated date is a model the table does not know.
+    assert supervisor.Pricing.load().inherited(model) is not None
