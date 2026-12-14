@@ -108,7 +108,8 @@ day on a new machine), put this in `~/.claude/supervisor.json`:
 
 and add the status line printed by
 `python3 <plugin root>/bin/supervisor.py statusline-snippet` to
-`~/.claude/settings.json`. Nothing is denied or injected in observe mode;
+`~/.claude/settings.json`. Nothing is denied or pinned in observe mode (a one-line
+specialist suggestion or turn-limit warning can still appear);
 the ledger still prices every turn. `docs/COST-TRACKING.md` is the runbook.
 For the full run, from the brief to the budget gate, see `docs/PLAYBOOK.md`.
 
