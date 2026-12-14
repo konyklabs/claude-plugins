@@ -19,8 +19,9 @@ once by the worker, once by the conductor sorting it out. This skill closes
 the gaps with at most five questions, writes `.supervisor/brief.md` in the one
 format the rest of the flow reads, and lints it with a script.
 
-This turn runs on Sonnet on purpose: the interview follows a fixed rubric and
-the user supplies the judgment. The override lasts for the invoking turn and
+Typed as `/supervisor:brief`, this turn runs on Sonnet on purpose (plan mode,
+auto mode or a model restriction can keep the session model; see Sources): the
+interview follows a fixed rubric and the user supplies the judgment. The override lasts for the invoking turn and
 the session model resumes on the next prompt, so the triage that follows is
 not on Sonnet.
 

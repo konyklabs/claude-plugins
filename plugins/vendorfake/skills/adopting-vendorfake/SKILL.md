@@ -85,6 +85,10 @@ the company the journey connects (one with no merchant yet) exists on every
 
 ## 5. The first journey
 
+Written for Clover. Another vendor keeps the five steps and swaps the callback
+parameters and the read: K-Series returns `code` and `state` with no `merchant_id`;
+take each vendor's paths from `vendorfake routes --json`.
+
 1. Authorize with redirects off; read `code` from the `Location` query (302).
 2. Call the consumer's callback with `code`, `merchant_id`, `state`; assert the
    success redirect, not the failure one.
