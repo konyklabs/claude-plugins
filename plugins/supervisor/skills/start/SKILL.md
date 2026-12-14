@@ -9,17 +9,15 @@ allowed-tools: AskUserQuestion Write Bash(python3 *) Bash(mkdir *) Agent Skill
 
 # Start
 
-Brief, triage and decompose are three skills because they are three different
-judgments. Typing them one after another, with a budget number in front and a
-reviewer spawned by hand after, is what made the first field runs feel like a
-checklist. This skill runs the three in one turn and stops exactly twice: once
-to ask what only the user knows, once to show the plan and take go, adjust or
-explore. Everything between the stops is written, not asked.
+Brief, triage and decompose are three judgments; typed one after another,
+they made the first field runs feel like a checklist. This skill runs the
+three in one turn and stops twice: once to ask what only the user knows, once
+to show the plan and take go, adjust or explore. Everything between the stops
+is written, not asked.
 
-It runs on the session model on purpose. The brief skill, typed as its own
-command, moves its interview to Sonnet because five separate round-trips on an expensive model are five
-re-reads of the context; one batched round is one. Triage and the cut must be
-on the session model anyway: they are the judgment the expensive tier is for.
+It runs on the session model on purpose: one batched round is one re-read of
+the context where five typed round-trips are five, and triage and the cut are
+the judgment the expensive tier is for.
 
 ## 1. Argument and mode
 
@@ -31,13 +29,12 @@ mkdir -p .supervisor
 ```
 
 If it reports `explore`, run `mode enforce`: a start is the first durable act
-and explore ends here. Leave `observe` alone; someone chose it to measure,
-and this skill does not change what it was not asked to.
+and explore ends here. Leave `observe` alone; someone chose it to measure.
 
 ## 2. Ground before asking
 
 If the sentence names up to about three files, read them; that is faster than
-any scout. If it names a module or an area, spawn ONE `supervisor:scout` for
+any scout. If it names a module or an area, spawn one `supervisor:scout` for
 path:line facts: the files involved, the tests that cover them, the command
 that runs those tests. If it names nothing in the tree, skip this step.
 
@@ -80,9 +77,10 @@ the problems and stop; nothing downstream can use it.
 Apply the triage rubric: the expensive tier for what is irreversible,
 ambiguous, cross-cutting, already failed twice on a cheaper model, or a
 decision rather than code; Opus high for intricate spec-able slices; Sonnet
-medium for mechanical spec-able slices; Haiku for look-ups. The test that
-settles most rows: if you can write the spec, it is not yours to implement.
-Produce the tier table in the triage skill's shape (slice, tier, agent, why).
+for mechanical ones; Haiku for look-ups; this session for a slice under the
+inline threshold. A specialist whose route matches a slice's files
+(`supervisor.py agents` lists them) takes that row. Produce the tier table
+in the triage skill's shape (slice, tier, agent, why).
 
 ## 6. Decompose when it is large
 
@@ -124,11 +122,9 @@ files that will be written. Then ONE `AskUserQuestion` with three options:
 **go (recommended)**, **adjust**, **explore instead**.
 
 - **go**: run `python3 "${CLAUDE_PLUGIN_ROOT}/bin/supervisor.py" budget session <profile> --state-dir "${CLAUDE_PLUGIN_DATA}"`
-  (this session's own budget, in the ledger; the hook pins the call to the
-  session, and nothing in `~/.claude/supervisor.json` changes), then continue
-  in this turn: invoke the
-  delegate skill for the first row that is not "this session". The plan is
-  now the conductor's job.
+  (this session's own budget, in the ledger; nothing in
+  `~/.claude/supervisor.json` changes), then continue in this turn: invoke
+  the delegate skill for the first row that is not "this session".
 - **adjust**: the user types what changes (via "Other"). Revise the brief, the
   table or the profile, re-lint the brief, and show the card once more. Two
   cards is the cap; after that, save what stands and stop with the
@@ -140,9 +136,8 @@ files that will be written. Then ONE `AskUserQuestion` with three options:
 ## 9. Hand off
 
 When the turn ends with a go, the record is `.supervisor/brief.md`, the tier
-table in the transcript, and `plan.json` when it exists. Every one of them is
-scratch until it is in a PR body or an issue; the playbook's last step still
-applies.
+table in the transcript, and `plan.json` when it exists, each of them scratch
+until it is in a PR body or an issue.
 
 ## Sources
 

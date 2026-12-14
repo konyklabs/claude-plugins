@@ -48,14 +48,16 @@ the expensive tier; none, and it goes down.
 - Mechanical or pattern-following: add a route like the others, port a test
   to the new fixture, apply a decided rename.
 
-**Haiku, low (`supervisor:scout`)**
+**Haiku, medium (`supervisor:scout`)**
 
 - Where is X, which files touch Y, what does the config say, list the tests
   that use fixture Z.
 
-The test that settles most cases: **if you can write the spec and the slice
-is bigger than one sitting, it is not yours to implement.** Write the spec and
-delegate. If the spec would be longer than the change, make the change.
+The test that settles most cases: delegate a slice you can write the spec for
+when it is bigger than about three files, runs in parallel with another, or
+would flood this context. Otherwise make the change here, the more so when
+its files are already in this context; if the spec would be longer than the
+change, make the change.
 
 ## Output
 
@@ -70,7 +72,10 @@ A table, written before any tool call that would start the work:
 | 4 | make the savepoint fixture work under xdist | opus | supervisor:senior-implementer | intricate, must stay green |
 ```
 
-Then, for each row that is not "this session", go to /supervisor:delegate. For a
+In the agent column, a specialist whose route matches the slice's files
+(`python3 "${CLAUDE_PLUGIN_ROOT}/bin/supervisor.py" agents` lists them) takes
+the row instead of the generic agent. Then, for each row that is not "this
+session", go to /supervisor:delegate. For a
 row that is "this session" and produces a decision, write the decision down
 (one paragraph, the options rejected, the consequence) before moving on: the
 decision is the deliverable, and it must survive the session.

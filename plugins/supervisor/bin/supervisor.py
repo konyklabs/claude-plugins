@@ -11,6 +11,7 @@ Two callers share this file:
   ``status`` and ``budget`` (the ledger), ``check-report`` (a worker report
   against its contract), ``brief check`` and ``brief template`` (the task
   brief), ``plan`` (slices to levels), ``run-worker`` (a headless slice),
+  ``agents`` (the installed agents and their routes, for the delegate skill),
   ``learnings`` (the queue of corrections the UserPromptSubmit hook captured,
   kept in the state directory keyed by project root, never inside a
   repository; /supervisor:reflect reviews it; a hook never writes memory).
@@ -26,6 +27,7 @@ transcript would otherwise be re-read each time.
 from __future__ import annotations
 
 import fcntl
+import fnmatch
 import hashlib
 import json
 import math
@@ -112,8 +114,10 @@ DEFAULTS: Dict[str, Any] = {
     # only when listed here by the user.
     "contract_namespaces": ["supervisor", "py-testing", "prod-readiness", "ts-testing"],
     "govern_bare_agents": [],
-    # "off": installed but not armed; the plugin pins nothing, denies nothing,
-    # injects nothing. The user arms a session with /supervisor:start,
+    # "off": installed but not armed; the plugin pins nothing and denies
+    # nothing, and what it injects is at most a one-line suggestion or warning
+    # (a specialist for a generic spawn, a worker's turn countdown, a spec
+    # check's findings), each of which only adds context. The user arms a session with /supervisor:start,
     # /supervisor:on or /supervisor:explore; a project may set mode: enforce in
     # its own .claude/supervisor.json for a repo that is always on. "enforce":
     # deny, rewrite and block as documented. "observe": keep the ledger and
@@ -140,6 +144,15 @@ DEFAULTS: Dict[str, Any] = {
     # mode, dormant included, because the queue is inert and the corrections
     # worth keeping happen in ordinary sessions.
     "capture_learnings": True,
+    # Specialist suggestion, on PreToolUse for Agent: a generic spawn
+    # (general-purpose, supervisor:worker, :implementer, :senior-implementer,
+    # :reviewer) whose prompt names a path an installed specialist's route
+    # claims gets one line naming that specialist, once per specialist per
+    # session. Field data (2026-12-14, 44 delegated runs): every spawn used a
+    # generic type although specialists were installed. The line only adds
+    # context; it never rewrites, denies or delays the spawn. On in every
+    # mode, dormant included, because the generic spawns happen there too.
+    "suggest_specialists": True,
     # Permission decision returned with a model rewrite. "none" sends the
     # rewritten input without a decision, so the session's own permission
     # rules still apply (verified on 2.1.258: the rewrite takes effect).
@@ -168,6 +181,10 @@ TIGHTEN_ONLY = {
     "enforce_budget": "true",
     "always_pin_workers": "true",
     "route_general_purpose": "true",
+    # Turning suggestions off is the tightening direction here: a project
+    # may make the session inject less text into the conductor's context,
+    # never more than its user chose.
+    "suggest_specialists": "false",
     "mode": "enforce",
     "expensive_models": "superset",
     "brief_headings": "superset",
@@ -730,6 +747,13 @@ class Ledger:
             "session_budget_usd": None,  # this session's own budget (/supervisor:on <usd|profile>); None = config
             "baseline": {},  # model id -> cost_usd at the last `budget reset`; spend counts from there
             "reset_ts": None,
+            # Keys below were added after ledgers existed in the field; a ledger
+            # written before them gets these defaults from this dict, as every
+            # key above does.
+            "suggestions": [],  # {"specialist", "generic", "ts", "converted"}: one per specialist per session
+            "turns": {},  # agent id -> {"n", "max", "warned"}: the turn countdown inside workers
+            "spec_checks": [],  # "<path>#<sha>" already checked at spawn time
+            "turn_limit_stops": [],  # {"type", "agent_id", "turns", "ts"}: spawns that returned at maxTurns
         }
         try:
             self.state.update(json.loads(self.path.read_text()))
@@ -746,6 +770,13 @@ class Ledger:
         # Deaths are rare and each one is read by a person; 50 is more than a
         # session produces and keeps the state file small either way.
         self.state["deaths"] = self.state["deaths"][-50:]
+        # One row per specialist or spec is a handful per session; the caps
+        # only keep a pathological session's file small.
+        self.state["suggestions"] = self.state["suggestions"][-100:]
+        self.state["spec_checks"] = self.state["spec_checks"][-100:]
+        self.state["turn_limit_stops"] = self.state["turn_limit_stops"][-50:]
+        if len(self.state["turns"]) > 200:
+            self.state["turns"] = dict(list(self.state["turns"].items())[-200:])
         if len(self.state["pending_tool_uses"]) > 500:
             self.state["pending_tool_uses"] = dict(list(self.state["pending_tool_uses"].items())[-500:])
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -1048,6 +1079,17 @@ class Ledger:
             lines += ["", "Tool results returned into the main context (bytes; the conductor paid to read every one):", ""]
             for name, size in sorted(self.state["tool_results"].items(), key=lambda kv: -kv[1])[:8]:
                 lines.append(f"- {name}: {_k(size)}")
+        stops = self.state.get("turn_limit_stops") or []
+        if stops:
+            lines += ["", f"Workers stopped at their turn limit: {len(stops)}", ""]
+            for x in stops[-12:]:
+                lines.append(f"- {x.get('type')} ({x.get('agent_id')}) at {x.get('turns') or '?'} turns")
+        sugg = self.state.get("suggestions") or []
+        if sugg:
+            conv = sum(1 for x in sugg if x.get("converted"))
+            lines += ["", f"Specialist suggestions: {len(sugg)}, converted: {conv}", ""]
+            for x in sugg[-12:]:
+                lines.append(f"- {x.get('generic')} → {x.get('specialist')}{' (converted)' if x.get('converted') else ''}")
         if self.state["spawns"]:
             lines += ["", "Spawns:", ""]
             for s in self.state["spawns"][-12:]:
@@ -1204,6 +1246,181 @@ def declared_model(subagent_type: str, cfg: Dict[str, Any], project_dir: Optiona
     # and before the session model, so a spawn that reaches here inherits it.
     env = os.environ.get("CLAUDE_CODE_SUBAGENT_MODEL")
     return env or None
+
+
+# --------------------------------------------------------------------------- routes and the agent catalogue
+
+# A specialist says what it is for in one line of its body:
+#   <!-- supervisor-route: role=implement paths=test_*.py,*_test.py,conftest.py -->
+# An HTML comment, so the line is invisible wherever the file is rendered and
+# inert to Claude Code, which ignores the body's markup.
+ROUTE_RE = re.compile(r"<!--\s*supervisor-route:([^\n]*?)-->")
+ROUTE_ROLES = ("implement", "review")
+# A route carries at most this many patterns: a specialist whose remit takes
+# more is not a specialist, and the cap bounds the fnmatch work per spawn.
+ROUTE_MAX_PATTERNS = 32
+
+
+def parse_route(text: str) -> Optional[Dict[str, Any]]:
+    """{"role", "paths"} from the first route line in an agent file, or None:
+    no line, or a malformed one (an unknown role, no paths, a duplicate or
+    unknown key), which is ignored rather than reported."""
+    m = ROUTE_RE.search(text)
+    if not m:
+        return None
+    fields: Dict[str, str] = {}
+    for word in m.group(1).split():
+        key, sep, value = word.partition("=")
+        if not sep or not value or key in fields or key not in ("role", "paths"):
+            return None
+        fields[key] = value
+    role = fields.get("role")
+    paths = [p for p in (fields.get("paths") or "").split(",") if p]
+    if role not in ROUTE_ROLES or not paths or len(paths) > ROUTE_MAX_PATTERNS:
+        return None
+    return {"role": role, "paths": paths}
+
+
+def frontmatter_fields(text: str) -> Dict[str, str]:
+    """Top-level ``key: value`` pairs of an agent file's frontmatter. A folded
+    or literal block (``key: >``) is joined into one line. Enough for the
+    fields the catalogue shows; not a YAML parser, and it does not pretend."""
+    m = FRONTMATTER_RE.match(text)
+    if not m:
+        return {}
+    out: Dict[str, str] = {}
+    key = None
+    for line in m.group(1).splitlines():
+        if line[:1] in (" ", "\t"):
+            if key is not None:
+                out[key] = (out[key] + " " + line.strip()).strip()
+            continue
+        k, sep, v = line.partition(":")
+        if not sep or not k.strip():
+            key = None
+            continue
+        key = k.strip()
+        v = v.strip()
+        out[key] = "" if v in (">", "|", ">-", "|-") else v.strip("'\"")
+    return out
+
+
+# A first sentence longer than this is a paragraph; the table is for choosing.
+AGENT_DESC_CHARS = 160
+# Agent files larger than this are not agent definitions; skipping them keeps
+# the scan bounded when a directory holds something else.
+AGENT_FILE_MAX_BYTES = 256_000
+
+
+def first_sentence(s: str) -> str:
+    s = one_line(s, 2000)
+    m = re.search(r"(?<=[.!?])\s", s)
+    return (s[: m.start()] if m else s)[:AGENT_DESC_CHARS]
+
+
+def is_cache_layout() -> bool:
+    """Whether this file runs from the version cache,
+    <config>/plugins/cache/<marketplace>/<plugin>/<version>/bin."""
+    parts = PLUGIN_ROOT.parts
+    return len(parts) >= 5 and parts[-5:-3] == ("plugins", "cache")
+
+
+def agent_sources(project_dir: Optional[str]) -> List[Tuple[str, Path]]:
+    """(namespace, directory) for every place an agent file can be, in the
+    order declared_model consults them: this plugin's own agents, every other
+    plugin the registry or the checkout names (plugin_agent_dirs per name),
+    then the project's and the user's agents with an empty namespace."""
+    names: List[str] = [NS]
+    registry = Path.home() / ".claude" / "plugins" / "installed_plugins.json"
+    try:
+        data = json.loads(registry.read_text())
+        names += [k.split("@", 1)[0] for k in (data.get("plugins") or {})]
+    except (OSError, ValueError, AttributeError):
+        pass
+    if not is_cache_layout():
+        # A checkout or --plugin-dir: sibling plugins sit beside this one. In
+        # the cache the parent's children are this plugin's own versions, which
+        # would be read as plugins named "2.6.0".
+        try:
+            names += sorted(d.name for d in PLUGIN_ROOT.parent.iterdir() if (d / "agents").is_dir())
+        except OSError:
+            pass
+    else:
+        # Siblings in the version cache are <marketplace>/<name>/<version>; in
+        # a checkout the grandparent is the repository root, whose children
+        # are not plugins (plugins/ itself would be read as one).
+        try:
+            names += sorted(d.name for d in PLUGIN_ROOT.parent.parent.iterdir() if d.is_dir())
+        except OSError:
+            pass
+    out: List[Tuple[str, Path]] = [(NS, PLUGIN_ROOT / "agents")]
+    for name in dict.fromkeys(names):
+        out += [(name, d) for d in plugin_agent_dirs(name)]
+    if project_dir:
+        out.append(("", Path(project_dir) / ".claude" / "agents"))
+    out.append(("", Path.home() / ".claude" / "agents"))
+    return out
+
+
+def installed_agents(project_dir: Optional[str]) -> List[Dict[str, Any]]:
+    """Every agent file the engine can find, one row per agent name (first
+    directory wins, as in declared_model), routed agents first. Unreadable,
+    oversized or frontmatter-less files are skipped silently. Every string in
+    a row comes from a file outside the engine and is sanitised here."""
+    rows: Dict[str, Dict[str, Any]] = {}
+    for ns, d in agent_sources(project_dir):
+        try:
+            files = sorted(d.glob("*.md")) if d.is_dir() else []
+        except OSError:
+            continue
+        for f in files:
+            name = clean_label((f"{ns}:" if ns else "") + f.stem)
+            if name in rows:
+                continue
+            try:
+                if not f.is_file() or f.stat().st_size > AGENT_FILE_MAX_BYTES:
+                    continue
+                text = f.read_text()
+            except (OSError, ValueError):
+                continue
+            fm = frontmatter_fields(text)
+            if not fm:
+                continue
+            route = parse_route(text[FRONTMATTER_RE.match(text).end():])
+            try:
+                max_turns: Optional[int] = int(fm.get("maxTurns") or "")
+            except ValueError:
+                max_turns = None
+            rows[name] = {
+                "agent": name,
+                "model": clean_label(fm.get("model") or "inherit"),
+                "effort": clean_label(fm.get("effort") or ""),
+                "maxTurns": max_turns if max_turns and max_turns > 0 else None,
+                "role": route["role"] if route else None,
+                "paths": [one_line(p, 60) for p in route["paths"]] if route else [],
+                "description": first_sentence(fm.get("description") or ""),
+            }
+    return sorted(rows.values(), key=lambda r: (r["role"] is None, r["agent"]))
+
+
+def _cell(s: Any) -> str:
+    """A table cell from a sanitised string: a pipe would end the cell."""
+    return str(s).replace("|", "\\|")
+
+
+def cmd_agents(args: List[str], project_dir: Optional[str]) -> int:
+    """supervisor.py agents [--json]: the installed agents, routed first."""
+    rows = installed_agents(project_dir)
+    if "--json" in args:
+        print(json.dumps(rows, indent=2))
+        return 0
+    print("| agent | model | effort | maxTurns | role | paths | description (first sentence, from the agent file) |")
+    print("|---|---|---|---:|---|---|---|")
+    for r in rows:
+        print("| " + " | ".join(_cell(x) for x in (
+            r["agent"], r["model"], r["effort"] or "-", r["maxTurns"] or "-", r["role"] or "-",
+            ",".join(r["paths"]) or "-", r["description"] or "-")) + " |")
+    return 0
 
 
 def brief_problems(prompt: str, cfg: Dict[str, Any]) -> List[str]:
@@ -1715,7 +1932,8 @@ def h_session_start(hook: Dict[str, Any], cfg: Dict[str, Any], ledger: Ledger) -
             "hookSpecificOutput": {
                 "hookEventName": "SessionStart",
                 "additionalContext": (
-                    f"{NS} is installed and dormant: nothing is pinned, denied or injected."
+                    f"{NS} is installed and dormant: nothing is pinned or denied; at most a one-line"
+                    " suggestion or warning is added to context."
                     f" /{NS}:start <task> arms it for this session (/{NS}:on without a brief,"
                     f" /{NS}:explore for a question); /{NS}:off disarms."
                 ),
@@ -2088,7 +2306,7 @@ def h_user_prompt(hook: Dict[str, Any], cfg: Dict[str, Any], ledger: Ledger) -> 
         if cfg.get("mode") != "off":
             text = f"{NS} project config keeps it on ({cfg['mode']}); see .claude/{CONFIG_FILENAME}."
         else:
-            text = f"{NS} disarmed for this session: nothing is pinned, denied or injected; spend is still tracked."
+            text = f"{NS} disarmed for this session: nothing is pinned or denied, at most one-line suggestions and warnings are added; spend is still tracked."
         return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": text}}
 
     if effective_mode(cfg, ledger) == "off":
@@ -2196,7 +2414,329 @@ def pin_session_arg(hook: Dict[str, Any], tool: Optional[str], tool_input: Dict[
     return dict(tool_input, command=f"{cmd} --session {sid}")
 
 
+# --------------------------------------------------------------------------- the worker path (roadmap#193)
+
+# Spawn types that carry no domain knowledge, and the route role each one can
+# be replaced by: a reviewer by role=review, an implementer by role=implement,
+# the untyped ones (None) by either. Bare names are the same agents spawned
+# without the namespace.
+GENERIC_ROLES: Dict[str, Optional[str]] = {
+    "general-purpose": None, f"{NS}:worker": None, "worker": None,
+    f"{NS}:implementer": "implement", "implementer": "implement",
+    f"{NS}:senior-implementer": "implement", "senior-implementer": "implement",
+    f"{NS}:reviewer": "review", "reviewer": "review",
+}
+# A token without a '/' is a path only when it ends in one of these: matching
+# is on paths, never on prose, and "e.g." or "2.1.258" must not look like one.
+SOURCE_EXTS = frozenset((
+    "py", "pyi", "ts", "tsx", "js", "jsx", "mjs", "cjs", "go", "rs", "java", "kt", "rb", "php", "cs",
+    "c", "h", "cc", "cpp", "hpp", "swift", "scala", "sh", "bash", "tf", "tfvars", "hcl", "yml", "yaml",
+    "json", "toml", "ini", "cfg", "sql", "md", "html", "css", "vue", "svelte",
+))
+# Characters a prompt wraps a path in: quotes, backticks, brackets, markdown
+# emphasis and trailing punctuation.
+PATH_STRIP = "\"'`()[]{}<>,;:!?*"
+# Only the first part of a prompt is scanned, and only this many path tokens
+# from it: a brief names its slice's files near the top, and a prompt that
+# names more is pasting a listing. Bounds the fnmatch work per spawn at
+# tokens x patterns x routed agents, on a hook with a 10 s timeout.
+PROMPT_SCAN_CHARS = 20_000
+PATH_TOKEN_MAX = 64
+# A spec is "introduced with the word spec" when the word is among this many
+# words before the path ("implement the spec at <path>", "spec: <path>").
+SPEC_WORD_WINDOW = 6
+# Spec files checked per spawn, and their size: eight times the spec check's
+# own 8000-character cap (SPEC_MAX_CHARS, defined below), past which the
+# check is already an error and reading further proves nothing.
+SPAWN_SPEC_MAX_FILES = 3
+SPAWN_SPEC_MAX_BYTES = 64_000
+# Problems shown per spec in the one line; the rest are counted.
+SPAWN_SPEC_MAX_PROBLEMS = 4
+# The countdown warns at these percentages of maxTurns, once each.
+COUNTDOWN_STEPS = (75, 90)
+
+
+# Passes of wrapping removal per token. Markdown nests a path in at most three
+# or four layers ("(**`a.py`**).": parenthesis, emphasis, code, sentence
+# period); each pass that changes anything removes a layer, and the bound
+# keeps the per-token work fixed whatever a prompt contains.
+STRIP_MAX_PASSES = 8
+
+
+def strip_wrapping(raw: str) -> str:
+    """Strip quotes, backticks, brackets, emphasis and trailing periods
+    repeatedly until nothing changes: 'a.py`.' needs the period off before
+    the backtick can go."""
+    tok = raw
+    for _ in range(STRIP_MAX_PASSES):
+        nxt = tok.strip(PATH_STRIP).rstrip(".")
+        if nxt == tok:
+            break
+        tok = nxt
+    return tok
+
+
+def clean_token(raw: str, project_dir: Optional[str] = None) -> str:
+    """A prompt word with its wrapping stripped, a trailing :line[:col] cut,
+    and the project directory or a leading ./ removed, so the rest is the
+    path relative to the project when it was written as one."""
+    tok = strip_wrapping(raw)
+    tok = re.sub(r":\d+(?::\d+)?$", "", tok)
+    if project_dir:
+        root = str(project_dir).rstrip("/") + "/"
+        if tok.startswith(root):
+            tok = tok[len(root):]
+    while tok.startswith("./"):
+        tok = tok[2:]
+    return tok
+
+
+def is_path_token(tok: str) -> bool:
+    if not tok or "://" in tok or len(tok) > 300:
+        return False
+    if "/" in tok:
+        return tok.strip("/") != ""
+    stem, dot, ext = tok.rpartition(".")
+    return bool(dot and stem and ext.lower() in SOURCE_EXTS)
+
+
+def path_tokens(prompt: str, project_dir: Optional[str] = None) -> List[str]:
+    out: Dict[str, None] = {}
+    for raw in prompt[:PROMPT_SCAN_CHARS].split():
+        tok = clean_token(raw, project_dir)
+        if is_path_token(tok):
+            out[tok] = None
+            if len(out) >= PATH_TOKEN_MAX:
+                break
+    return list(out)
+
+
+def route_matches(patterns: List[str], tok: str) -> bool:
+    """fnmatch against the basename and the whole token; a pattern with a
+    directory in it also matches at any depth (an absolute path outside the
+    project, a monorepo prefix)."""
+    base = tok.rsplit("/", 1)[-1]
+    for p in patterns:
+        if fnmatch.fnmatchcase(base, p) or fnmatch.fnmatchcase(tok, p):
+            return True
+        if "/" in p and fnmatch.fnmatchcase(tok, "*/" + p):
+            return True
+    return False
+
+
+def specialist_suggestion(tool_input: Dict[str, Any], cfg: Dict[str, Any], ledger: Ledger, project_dir: Optional[str]) -> Optional[str]:
+    """One line naming an installed specialist for a generic spawn whose
+    prompt names a path its route claims, or None. Recorded in the ledger
+    when returned, so a specialist is suggested at most once per session."""
+    if not cfg.get("suggest_specialists", True):
+        return None
+    sub = str(tool_input.get("subagent_type") or "general-purpose")
+    if sub not in GENERIC_ROLES:
+        return None
+    want = GENERIC_ROLES[sub]
+    toks = path_tokens(str(tool_input.get("prompt") or ""), project_dir)
+    if not toks:
+        return None
+    done = {x.get("specialist") for x in ledger.state["suggestions"]}
+    for row in installed_agents(project_dir):
+        if row["role"] is None:
+            break  # routed agents sort first
+        if row["agent"] in GENERIC_ROLES or row["agent"] in done or (want and row["role"] != want):
+            continue
+        hit = next((t for t in toks if route_matches(row["paths"], t)), None)
+        if hit is None:
+            continue
+        ledger.state["suggestions"].append({"specialist": row["agent"], "generic": clean_label(sub), "ts": time.time(), "converted": False})
+        return (
+            f"supervisor: a specialist is installed for this: {row['agent']} (matches {clean_label(hit)})."
+            " Prefer it for this slice unless the work falls outside its description."
+        )
+    return None
+
+
+def note_conversion(tool_input: Dict[str, Any], ledger: Ledger) -> None:
+    """A spawn of a specialist this session was told about converts its
+    suggestion: the measure of whether the line changes what gets spawned."""
+    sub = str(tool_input.get("subagent_type") or "")
+    for x in ledger.state["suggestions"]:
+        if x.get("specialist") == sub and not x.get("converted"):
+            x["converted"] = True
+            x["converted_ts"] = time.time()
+
+
+def spawn_spec_paths(prompt: str, project_dir: Optional[str], cwd: Optional[str]) -> List[Path]:
+    """Existing spec files a spawn prompt names: a *.md path under
+    .supervisor/specs/, or a *.md path with the word "spec" just before it.
+    Only a regular file that resolves, symlinks followed, inside the
+    session's directory (the hook input's cwd, else the project) is read:
+    the check quotes parts of the file into context, and a prompt, which may
+    carry injected text, must not be able to point it at any file on disk."""
+    words = prompt[:PROMPT_SCAN_CHARS].split()
+    root_dir = cwd or project_dir
+    if not root_dir:
+        return []
+    try:
+        root = Path(root_dir).resolve()
+    except (OSError, RuntimeError):
+        return []
+    out: Dict[str, Path] = {}
+    for i, raw in enumerate(words):
+        tok = strip_wrapping(raw)
+        if not tok.endswith(".md"):
+            continue
+        if ".supervisor/specs/" not in tok and not any(
+            re.search(r"\bspecs?\b", w, re.I) for w in words[max(0, i - SPEC_WORD_WINDOW):i]
+        ):
+            continue
+        p = Path(tok) if tok.startswith("/") else root / tok
+        try:
+            real = p.resolve()
+            if real != root and root not in real.parents:
+                continue
+            if real.is_file() and real.stat().st_size <= SPAWN_SPEC_MAX_BYTES:
+                out.setdefault(str(real), real)
+        except (OSError, RuntimeError):
+            continue
+        if len(out) >= SPAWN_SPEC_MAX_FILES:
+            break
+    return list(out.values())
+
+
+def spec_check_notes(tool_input: Dict[str, Any], cfg: Dict[str, Any], ledger: Ledger, project_dir: Optional[str], cwd: Optional[str]) -> List[str]:
+    """spec check, in process, on each spec a spawn names: one line per spec
+    with errors or warnings, once per (session, path, content). Advice only:
+    the headless path (run-worker) keeps its hard stop."""
+    lines: List[str] = []
+    for p in spawn_spec_paths(str(tool_input.get("prompt") or ""), project_dir, cwd):
+        try:
+            text = p.read_text(errors="replace")
+        except OSError:
+            continue
+        key = f"{p.resolve()}#{hashlib.sha256(text.encode()).hexdigest()[:16]}"
+        if key in ledger.state["spec_checks"]:
+            continue
+        ledger.state["spec_checks"].append(key)
+        errors, warnings = spec_check_problems(text, cfg)
+        problems = [f"error: {e}" for e in errors] + list(warnings)
+        if not problems:
+            continue
+        shown = problems[:SPAWN_SPEC_MAX_PROBLEMS]
+        more = f" (+{len(problems) - len(shown)} more)" if len(problems) > len(shown) else ""
+        label = clean_label(f"{p.parent.name}/{p.name}")
+        lines.append(one_line(
+            f"supervisor: spec check on {label}: " + "; ".join(shown) + more
+            + ". Fix the spec before the worker spends turns on it, or say why not.", 700))
+    return lines
+
+
+def agent_file_for(agent_type: str, project_dir: Optional[str]) -> Optional[Path]:
+    """The definition file of an agent type, in declared_model's order: a
+    namespaced type only in that plugin's directories (this plugin's own
+    first, it is the copy that is running), a bare one in the project's and
+    the user's agents."""
+    short = agent_type.split(":", 1)[-1]
+    if not short or "/" in short:
+        return None
+    if ":" in agent_type:
+        ns = agent_type.split(":", 1)[0]
+        dirs = ([PLUGIN_ROOT / "agents"] if ns == NS else []) + plugin_agent_dirs(ns)
+    else:
+        dirs = ([Path(project_dir) / ".claude" / "agents"] if project_dir else []) + [Path.home() / ".claude" / "agents"]
+    for d in dirs:
+        f = d / f"{short}.md"
+        if f.is_file():
+            return f
+    return None
+
+
+def declared_max_turns(agent_type: str, project_dir: Optional[str]) -> int:
+    """maxTurns from the agent's file, 0 when it declares none."""
+    f = agent_file_for(agent_type, project_dir)
+    if f is None:
+        return 0
+    try:
+        value = int(frontmatter_fields(f.read_text()).get("maxTurns") or "0")
+    except (OSError, ValueError):
+        return 0
+    return value if value > 0 else 0
+
+
+def turn_countdown(hook: Dict[str, Any], ledger: Ledger, project_dir: Optional[str], emit_ok: bool) -> Optional[str]:
+    """Count this engine's PreToolUse calls per subagent and warn once at
+    each COUNTDOWN_STEPS percentage of its maxTurns. Tool calls made in
+    parallel share one model turn but each fires this hook, so the count can
+    run ahead of the real turn count: the warning comes early, never late,
+    which is the safe side for a worker that must write its report. The
+    agent file is read once per agent id; every later call is a dict lookup.
+    A denied call still counts, and its warning waits for the next call."""
+    aid, atype = hook.get("agent_id"), hook.get("agent_type")
+    if not aid or not atype:
+        return None
+    key = clean_label(str(aid))
+    turns = ledger.state["turns"]
+    row = turns.get(key)
+    if row is None:
+        row = {"n": 0, "max": declared_max_turns(str(atype), project_dir), "warned": 0}
+        turns[key] = row
+    if not row["max"]:
+        return None
+    row["n"] += 1
+    n, m = row["n"], row["max"]
+    step = max((s for s in COUNTDOWN_STEPS if n * 100 >= s * m), default=0)
+    if not emit_ok or step <= row["warned"]:
+        return None
+    row["warned"] = step
+    return (
+        f"supervisor: about {n} of your {m} turns are used. Finish now: if you were given a report path,"
+        " update that file; otherwise make your next message the finished report. A run that ends at the"
+        " limit without one loses the work."
+    )
+
+
+def worker_path_notes(hook: Dict[str, Any], cfg: Dict[str, Any], ledger: Ledger, project_dir: Optional[str], denied: bool) -> List[str]:
+    """The one-line notes of the worker path, in every mode. Each part fails
+    on its own: an exception is logged and costs only that note."""
+    notes: List[str] = []
+    try:
+        line = turn_countdown(hook, ledger, project_dir, not denied)
+        if line:
+            notes.append(line)
+    except Exception as e:  # a note must never fail the hook
+        log_error(f"turn countdown: {type(e).__name__}: {e}")
+    if denied or hook.get("tool_name") != "Agent":
+        return notes
+    tool_input = hook.get("tool_input") or {}
+    if not isinstance(tool_input, dict):
+        return notes
+    for part in (
+        lambda: note_conversion(tool_input, ledger),
+        lambda: notes.append(specialist_suggestion(tool_input, cfg, ledger, project_dir) or ""),
+        lambda: notes.extend(spec_check_notes(tool_input, cfg, ledger, project_dir, hook.get("cwd"))),
+    ):
+        try:
+            part()
+        except Exception as e:  # a note must never fail the hook
+            log_error(f"worker path note: {type(e).__name__}: {e}")
+    return [n for n in notes if n]
+
+
 def h_pre_tool_use(hook: Dict[str, Any], cfg: Dict[str, Any], ledger: Ledger, project_dir: Optional[str]) -> Dict[str, Any]:
+    """The guardrail decision (_pre_tool_use), plus the worker-path notes,
+    merged as additionalContext. The notes never change the decision: on a
+    deny they are not emitted, and an exception in them is logged and drops
+    only the note."""
+    out = _pre_tool_use(hook, cfg, ledger, project_dir)
+    denied = (out.get("hookSpecificOutput") or {}).get("permissionDecision") == "deny"
+    notes = worker_path_notes(hook, cfg, ledger, project_dir, denied)
+    if not notes:
+        return out
+    hso = out.setdefault("hookSpecificOutput", {"hookEventName": "PreToolUse"})
+    prev = hso.get("additionalContext")
+    hso["additionalContext"] = "\n".join(([prev] if prev else []) + notes)
+    return out
+
+
+def _pre_tool_use(hook: Dict[str, Any], cfg: Dict[str, Any], ledger: Ledger, project_dir: Optional[str]) -> Dict[str, Any]:
     ledger.note_hook_context(hook)
     ledger.update(hook.get("transcript_path"))
     tool = hook.get("tool_name")
@@ -2206,8 +2746,9 @@ def h_pre_tool_use(hook: Dict[str, Any], cfg: Dict[str, Any], ledger: Ledger, pr
     pinned = pin_session_arg(hook, tool, tool_input)
 
     if mode == "off":
-        # Dormant: the only thing this hook still does is refuse the model
-        # arming itself. A spawn is recorded (dormant:<action>) so the ledger
+        # Dormant: the only thing this hook still refuses is the model arming
+        # itself; the one-line notes h_pre_tool_use adds (worker_path_notes)
+        # still run, and add context only. A spawn is recorded (dormant:<action>) so the ledger
         # and the readout stay honest, but nothing about it is changed.
         skill = ""
         if tool == "Skill":
@@ -2325,6 +2866,52 @@ def h_pre_tool_use(hook: Dict[str, Any], cfg: Dict[str, Any], ledger: Ledger, pr
     return out
 
 
+# What a foreground Agent result looks like when the worker stopped at its
+# maxTurns, field-verified on Claude Code 2.1.346 (2026-12-14, a route-probe
+# agent with maxTurns 4 in a real -p session): tool_response carries
+# "turnLimit": {"turns": N, "note": ...} beside status "completed", and its
+# first content block opens with this sentence. Background workers report the
+# same sentence through a task notification, which no PostToolUse sees.
+TURN_LIMIT_RE = re.compile(r"NOTE: this agent stopped at its (\d+)-turn limit before finishing\.")
+
+
+def turn_limit_stop(hook: Dict[str, Any], ledger: Ledger, mode: str) -> Optional[Dict[str, Any]]:
+    """A spawn that returned at its turn limit: record it and tell the
+    conductor, once per worker, to resume that same agent for its report
+    instead of re-spawning it (a re-spawn pays for every turn again). Only the
+    structured field or the harness sentence opening the result count: a
+    result without report headings is not evidence, because a worker that
+    hands its report back through SubagentHandback returns only a note."""
+    resp = hook.get("tool_response")
+    tl = resp.get("turnLimit") if isinstance(resp, dict) else None
+    turns: Optional[int] = None
+    if isinstance(tl, dict):
+        turns = _finite_number(tl.get("turns"), int)  # type: ignore[assignment]
+        turns = turns if turns is not None else 0
+    else:
+        m = TURN_LIMIT_RE.match(response_text(resp).strip())
+        if not m:
+            return None
+        turns = int(m.group(1))
+    aid = clean_label(str((resp.get("agentId") if isinstance(resp, dict) else None) or "unknown"))
+    tool_input = hook.get("tool_input") or {}
+    sub = clean_label(str(tool_input.get("subagent_type") or "general-purpose"))
+    name = clean_label(str(tool_input.get("name") or ""))
+    stops = ledger.state["turn_limit_stops"]
+    if any(x.get("agent_id") == aid for x in stops) and aid != "unknown":
+        return {}
+    stops.append({"type": sub, "agent_id": aid, "turns": turns, "ts": time.time()})
+    if mode == "observe":
+        return {}
+    target = f"{name} (agent id {aid})" if name else f"agent id {aid}"
+    msg = (
+        f"supervisor: worker '{sub}' stopped at its {turns or '?'}-turn limit before finishing."
+        f" Resume that same agent with SendMessage to {target}, asking for its report only and no further"
+        " tool calls; do not re-spawn it, which pays for every turn again."
+    )
+    return {"systemMessage": msg, "hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": msg}}
+
+
 def h_post_tool_use(hook: Dict[str, Any], cfg: Dict[str, Any], ledger: Ledger, project_dir: Optional[str] = None) -> Dict[str, Any]:
     """A spawn that died: name it in the ledger and tell the conductor, in the
     same turn, whether to retry once or change tier. The ``tool_response`` of
@@ -2337,6 +2924,9 @@ def h_post_tool_use(hook: Dict[str, Any], cfg: Dict[str, Any], ledger: Ledger, p
         return {}
     if hook.get("tool_name") != "Agent":
         return {}
+    limit = turn_limit_stop(hook, ledger, mode)
+    if limit is not None:
+        return limit
     text = response_text(hook.get("tool_response")).strip()
     if not text or len(text) > DEATH_MAX_CHARS or not DEATH_RE.match(text):
         return {}
@@ -2938,9 +3528,13 @@ def cmd_plan(args: List[str]) -> int:
 
 # Tools a headless worker may use without a prompt. Print mode cannot answer a
 # permission prompt, so anything outside this list is denied; widen it per
-# project with worker_allowed_tools in supervisor.json.
+# project with worker_allowed_tools in supervisor.json. Skill is in it because
+# the supervisor's agents list it in their tools and their domain skills load
+# through it (sub-agents reference, fetched 2026-12-14: without Skill in the
+# tools a subagent cannot invoke skills); a skill runs its own commands under
+# the same allowlist, so it widens nothing else.
 DEFAULT_WORKER_TOOLS = [
-    "Read", "Edit", "Write", "Grep", "Glob",
+    "Read", "Edit", "Write", "Grep", "Glob", "Skill",
     "Bash(pytest *)", "Bash(python *)", "Bash(python3 *)", "Bash(uv run *)", "Bash(uv sync*)",
     "Bash(npm test*)", "Bash(npx *)", "Bash(ls *)", "Bash(cat *)", "Bash(git diff*)", "Bash(git status*)", "Bash(git log*)",
 ]
@@ -3687,6 +4281,8 @@ def main(argv: List[str]) -> int:
         return cmd_runs(args, project_dir)
     if event == "learnings":
         return cmd_learnings(args, project_dir)
+    if event == "agents":
+        return cmd_agents(args, project_dir)
     if event not in HOOK_EVENTS:
         print(f"supervisor: unknown event {event}", file=sys.stderr)
         return 2

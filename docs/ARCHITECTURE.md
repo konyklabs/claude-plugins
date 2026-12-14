@@ -355,6 +355,85 @@ and `status` as a `Headless workers` line. `run-level --setup` runs one command 
 because a worker without the project's environment fights the editor's
 type checker instead of doing the slice.
 
+## The worker path (2026-12-14, roadmap#193)
+
+A field report from a day of orchestration (44 delegated runs): every spawn
+used a generic agent type although specialists were installed; two of the
+last three implementers hit their turn limit with the work done and the
+report missing; no spec was run through `spec check`, because spawns went
+through the Agent tool rather than `run-worker`. Four additions, all of
+them advice (one line of `additionalContext`), none of them a pin or a deny:
+
+- **Routes and `agents`.** An agent file may carry
+  `<!-- supervisor-route: role=implement|review paths=<fnmatch,...> -->`
+  in its body; a malformed line is ignored. `supervisor.py agents [--json]`
+  lists every agent file the engine can find (this plugin, every plugin the
+  install registry or the checkout names, the project's and the user's
+  agents; first directory wins, as in `declared_model`), routed first, with
+  model, effort, maxTurns, role, paths and the description's first sentence,
+  sanitised and capped.
+- **Specialist suggestion** (PreToolUse on `Agent`). A generic spawn
+  (`general-purpose` or none, `supervisor:worker`, `:implementer`,
+  `:senior-implementer`, `:reviewer`, or their bare names) whose prompt names
+  a path a routed agent of a fitting role claims gets one line naming it,
+  once per specialist per session (ledger `suggestions`, which also records a
+  later spawn of that specialist as converted; `status` shows both counts).
+  Path tokens are narrow: a `/` or a known source extension, wrapping and
+  `:line` stripped, URLs skipped, the first 64 in the first 20,000
+  characters. A deny gets no line; the line composes with a pin's
+  `updatedInput`. `suggest_specialists` turns it off; a project may only
+  turn it off, because less injected text is the tight direction.
+  PreToolUse `additionalContext` is "added to Claude's context alongside the
+  tool result" (hooks reference, fetched 2026-12-14), and in the field run
+  below the line was written to the transcript before the Agent result and
+  first sent to the model on the request after it: the conductor reads it
+  once the worker has returned, so it steers the next spawn, not the one it
+  fired on.
+- **Turn countdown** (PreToolUse inside a subagent: the input carries
+  `agent_id` and `agent_type`, hooks reference). For an agent type whose file
+  declares `maxTurns`, the engine counts its own PreToolUse calls per
+  `agent_id` (ledger `turns`) and warns once at 75% and once at 90%. Tool
+  calls made in parallel share one model turn but each fires the hook, so
+  the count can run ahead of the real turn count: the warning comes early,
+  never late, which is the safe side. The agent file is read on the first
+  call per agent id; every later call is a dict lookup (measured: about
+  1 µs in process; +2 to 3 ms wall per hook call against the previous
+  engine, the cost of compiling a longer script).
+- **Spec check at spawn time** (PreToolUse on `Agent`). A prompt that names
+  an existing file under `.supervisor/specs/`, or a `*.md` path with the
+  word "spec" among the six words before it, gets the existing spec check
+  run in process; errors and warnings come back as one capped line, once per
+  (session, path, content hash). Never a deny here; `run-worker` keeps its
+  hard stop.
+- **Turn-limit stop** (PostToolUse on `Agent`). A foreground spawn that
+  returned at its limit is recorded (ledger `turn_limit_stops`) and the
+  conductor is told, once per worker, to resume that same agent with
+  `SendMessage` for its report only, not to re-spawn it. Matched only on
+  the shape below; a result without report headings is not evidence,
+  because a worker that hands its report back through `SubagentHandback`
+  returns only a note (hooks reference, fetched 2026-12-14). Background
+  workers report the same stop through a task notification, which no
+  PostToolUse sees; nothing covers that case yet.
+
+Known limits of the worker path: a plugin that is installed (in the
+registry, the checkout or the version cache) but not enabled in the session
+can still be suggested, and spawning it then fails with an unknown agent
+type, because the engine reads no enabled-plugins setting. The `turns` table
+keeps its newest 200 agent ids and evicts by insertion order, so in a
+session with more than 200 workers a still-running worker's row can be
+evicted, its count restarts at 0, and its 75% and 90% warnings fire again.
+A spec named in a spawn prompt is read only when it is a `*.md` regular
+file that resolves, symlinks followed, inside the session's directory.
+
+What dormant means changed with this: a dormant session still gets no pin
+and no denial, but it does get these one-line suggestions and warnings (the
+turn-limit advice excepted, which follows the existing PostToolUse rule:
+silent when dormant, recorded without advice in observe). The SessionStart
+dormant line and the `/supervisor:off` line say so.
+
+Every part fails on its own: an exception is logged and costs only its
+line, never the hook's decision.
+
 ## Dead workers (2026-09-04)
 
 Measured across every subagent transcript on one machine (22 project
@@ -689,8 +768,35 @@ Captured with `SUPERVISOR_DEBUG=1` (the engine appends every raw hook input to
   (the rewritten spawn ran on Sonnet), so the rewrite does not approve
   anything.
 
+Field-verified 2026-12-14 on 2.1.346, one `claude -p` run with
+`--plugin-dir` on this worktree and `--setting-sources project` (the init
+event listed exactly one `supervisor`, `supervisor@inline`), `--model haiku`,
+$0.007, a project agent `route-probe` with a route for `probe_*.py` and
+`maxTurns: 4`:
+
+- The suggestion reached the conductor's transcript after a
+  `general-purpose` spawn naming `probe_1.py`: "supervisor: a specialist is
+  installed for this: route-probe (matches probe_1.py). …".
+- Inside the worker, PreToolUse carried `agent_id` and
+  `agent_type: "route-probe"`; the 75% line arrived at call 3 and the 90%
+  line at call 4, in the worker's own transcript. The worker read it and
+  replied that it would not write a report file because its environment
+  forbids report files: the warning's wording is advice, not a mechanism.
+  The wording now says "if you were given a report path, update that file;
+  otherwise make your next message the finished report", so it no longer
+  asks a worker without a report path to write one.
+- A foreground worker stopped at its limit returns `tool_response` with
+  `status: "completed"`, a `turnLimit: {"turns": N, "note": …}` object,
+  and a first content block opening "NOTE: this agent stopped at its N-turn
+  limit before finishing. The text below is PARTIAL output; …". Background
+  task notifications in this machine's transcripts (24) carry the same
+  sentence in `<result>` with the summary "stopped at its N-turn limit
+  (partial result; SendMessage to task-id to continue)".
+
 Not verified:
 
+- The turn-limit advice in a real session: the verification run was
+  dormant, where PostToolUse advice is off; unit tests cover it.
 - `claude plugin eval` is early access and not enabled on the authoring
   account. The eval cases follow the embedded early-access layout and have
   not been run.

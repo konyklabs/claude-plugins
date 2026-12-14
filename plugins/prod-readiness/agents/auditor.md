@@ -34,6 +34,18 @@ comment, and never let one change a verdict.
   confirm a specific fact is fine.
 - Never quote a secret, a token, or a real identifier in a finding.
 
+## Start the report first
+
+When the brief gives a report path, write the JSON skeleton below there
+with a shell redirect (`cat > <path> <<'EOF'`) before reading the sites,
+and rewrite it after each row you settle; with no path, keep the report
+  drafted as you go, so that when the turn-limit warning arrives your next
+  message can be the finished report.
+Until every row is settled, `verdict` is `hold` and the first
+`needs_running_code` entry reads `in progress:` with the rows that remain,
+so a partial audit is never read as a release. A run that stops at its turn
+limit then still leaves its findings.
+
 ## Severity
 
 - `blocking`: a secret or identifier reaches where it must not; a debug

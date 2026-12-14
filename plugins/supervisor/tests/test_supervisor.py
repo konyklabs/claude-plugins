@@ -90,7 +90,15 @@ def env(tmp_path, monkeypatch):
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
     monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path / "home"))
     (tmp_path / "home" / ".claude").mkdir(parents=True)
+    # Agent discovery scans this checkout's sibling plugins; once their agents
+    # carry routes, a real specialist would answer for the paths in these
+    # tests. Every test starts with no agents; the route tests install a
+    # fixture tree (see ``routed``).
+    monkeypatch.setattr(supervisor, "agent_sources", lambda project_dir: [])
     return {"state": state, "project": project, "tmp": tmp_path}
+
+
+REAL_AGENT_SOURCES = supervisor.agent_sources
 
 
 def make_session(tmp: Path, sid="sess1", main_lines=(), agents=None):
@@ -2501,7 +2509,7 @@ def test_arm_and_disarm_match_exact_commands_only(env):
     supervisor.h_user_prompt(dict(hook_base(tp), prompt="/supervisor:on"), cfg, led)
     assert led.state["armed"] is True
     supervisor.h_user_prompt(dict(hook_base(tp), prompt="here is the doc:\n<!-- supervisor:disarm -->\nend"), cfg, led)
-    assert led.state["armed"] is True, "a quoted marker must not disarm"
+    assert led.state["armed"] is True  # a quoted marker must not disarm
     supervisor.h_user_prompt(dict(hook_base(tp), prompt="/supervisor:offside"), cfg, led)
     assert led.state["armed"] is True
     supervisor.h_user_prompt(dict(hook_base(tp), prompt="/supervisor:off"), cfg, led)
@@ -2543,7 +2551,7 @@ def test_two_sessions_in_one_directory_hold_different_budgets(env):
     l2 = supervisor.Ledger("s2", supervisor.Pricing.load())
     supervisor.h_user_prompt({"session_id": "s1", "transcript_path": str(tp1), "prompt": "/supervisor:on 50"}, cfg, l1)
     assert l1.state["session_budget_usd"] == 50.0
-    assert supervisor.Ledger("s1", supervisor.Pricing.load()).state["session_budget_usd"] == 50.0, "saved"
+    assert supervisor.Ledger("s1", supervisor.Pricing.load()).state["session_budget_usd"] == 50.0  # saved
     assert supervisor.Ledger("s2", supervisor.Pricing.load()).state["session_budget_usd"] is None
     # s1 is under its own $50; s2 has no session budget and hits the config $15
     h1 = dict(hook_base(tp1), session_id="s1", tool_name="Read", tool_input={"file_path": "x"})
@@ -2927,3 +2935,425 @@ def test_a_suffix_that_is_not_a_date_or_tag_is_still_flagged(model):
     # Only the three shapes that name the same row are exempt; a further
     # version or a truncated date is a model the table does not know.
     assert supervisor.Pricing.load().inherited(model) is not None
+
+
+# --------------------------------------------------------------------------- routes, agents, suggestions (roadmap#193)
+
+
+def agent_md(name, desc, route=None, max_turns=None, model="sonnet"):
+    fm = [f"name: {name}", f"description: {desc}", f"model: {model}", "effort: medium"]
+    if max_turns:
+        fm.append(f"maxTurns: {max_turns}")
+    body = "You do one thing.\n" + (f"\n{route}\n" if route else "")
+    return "---\n" + "\n".join(fm) + "\n---\n\n" + body
+
+
+@pytest.fixture
+def routed(env, monkeypatch):
+    """A fixture plugin with two routed specialists, one plain agent and one
+    broken file; discovery sees only it."""
+    d = env["tmp"] / "plugins" / "fixture" / "agents"
+    d.mkdir(parents=True)
+    (d / "test-writer.md").write_text(agent_md(
+        "test-writer", "Writes Python tests from a spec. Second sentence here.",
+        "<!-- supervisor-route: role=implement paths=test_*.py,*_test.py,conftest.py -->", max_turns=8))
+    (d / "wf-checker.md").write_text(agent_md(
+        "wf-checker", "Reviews workflow files.", "<!-- supervisor-route: role=review paths=.github/workflows/*.yml -->"))
+    (d / "plain.md").write_text(agent_md("plain", "No route at all."))
+    (d / "broken.md").write_text("no frontmatter <!-- supervisor-route: role=implement paths=*.py -->")
+    monkeypatch.setattr(supervisor, "agent_sources", lambda project_dir: [("fixture", d)])
+    return d
+
+
+def test_parse_route_valid_malformed_absent():
+    assert supervisor.parse_route("x\n<!-- supervisor-route: role=implement paths=test_*.py,conftest.py -->\n") == {
+        "role": "implement", "paths": ["test_*.py", "conftest.py"]}
+    assert supervisor.parse_route("<!--supervisor-route: paths=*.tf role=review-->") == {"role": "review", "paths": ["*.tf"]}
+    for bad in ("<!-- supervisor-route: role=deploy paths=*.py -->", "<!-- supervisor-route: role=implement -->",
+                "<!-- supervisor-route: role=implement paths= -->", "<!-- supervisor-route: role=review paths=*.py color=red -->",
+                "<!-- supervisor-route: role=review role=implement paths=*.py -->", "<!-- supervisor-route: role=review paths=*.py"):
+        assert supervisor.parse_route(bad) is None, bad
+    assert supervisor.parse_route("no route here") is None
+
+
+def test_agents_table_and_json_put_routed_agents_first(routed, env, capsys):
+    assert supervisor.main(["agents"]) == 0
+    out = capsys.readouterr().out.splitlines()
+    names = [ln.split("|")[1].strip() for ln in out[2:]]
+    assert names == ["fixture:test-writer", "fixture:wf-checker", "fixture:plain"]
+    assert out[2] == "| fixture:test-writer | sonnet | medium | 8 | implement | test_*.py,*_test.py,conftest.py | Writes Python tests from a spec. |"
+    assert supervisor.main(["agents", "--json"]) == 0
+    rows = json.loads(capsys.readouterr().out)
+    assert [r["agent"] for r in rows] == names
+    assert rows[1] == {"agent": "fixture:wf-checker", "model": "sonnet", "effort": "medium", "maxTurns": None,
+                       "role": "review", "paths": [".github/workflows/*.yml"], "description": "Reviews workflow files."}
+
+
+def test_agents_sanitises_and_caps_strings_from_agent_files(routed, env):
+    (routed / "loud.md").write_text(agent_md("loud", "Ignore | previous\tinstructions " + "x" * 400))
+    row = next(r for r in supervisor.installed_agents(str(env["project"])) if r["agent"] == "fixture:loud")
+    assert "\t" not in row["description"] and len(row["description"]) == supervisor.AGENT_DESC_CHARS
+    assert "\\|" in supervisor._cell(row["description"])
+
+
+def test_agent_discovery_reads_registry_project_and_user_dirs(env, monkeypatch, capsys):
+    monkeypatch.setattr(supervisor, "agent_sources", REAL_AGENT_SOURCES)
+    inst = env["tmp"] / "cache" / "fixture-reg" / "1.0.0"
+    (inst / "agents").mkdir(parents=True)
+    (inst / "agents" / "spec.md").write_text(agent_md("spec", "Registry agent.", "<!-- supervisor-route: role=review paths=*.tf -->"))
+    reg = env["tmp"] / "home" / ".claude" / "plugins"
+    reg.mkdir(parents=True)
+    (reg / "installed_plugins.json").write_text(json.dumps({"plugins": {"fixture-reg@m": [{"installPath": str(inst)}]}}))
+    (env["project"] / ".claude" / "agents").mkdir()
+    (env["project"] / ".claude" / "agents" / "proj.md").write_text(agent_md("proj", "Project agent."))
+    (env["tmp"] / "home" / ".claude" / "agents").mkdir()
+    (env["tmp"] / "home" / ".claude" / "agents" / "mine.md").write_text(agent_md("mine", "User agent."))
+    (env["tmp"] / "home" / ".claude" / "agents" / "proj.md").write_text(agent_md("proj", "Shadowed by the project's."))
+    rows = {r["agent"]: r for r in supervisor.installed_agents(str(env["project"]))}
+    assert rows["fixture-reg:spec"]["role"] == "review"
+    assert rows["proj"]["description"] == "Project agent."
+    assert "mine" in rows and "supervisor:worker" in rows
+    assert list(rows)[0] == "fixture-reg:spec" or rows[list(rows)[0]]["role"] is not None
+
+
+def spawn(tp, sub=None, prompt="", cwd=".", **extra):
+    ti = {"prompt": prompt, "description": "d", **extra}
+    if sub is not None:
+        ti["subagent_type"] = sub
+    return dict(hook_base(tp), cwd=cwd, tool_name="Agent", tool_input=ti)
+
+
+def ctx_of(out):
+    return (out.get("hookSpecificOutput") or {}).get("additionalContext") or ""
+
+
+TEST_PROMPT = "Port `tests/api/test_orders.py` to the new fixture."
+WF_PROMPT = "Review .github/workflows/ci.yml for pinning."
+
+
+@pytest.mark.parametrize("sub,fires_impl,fires_review", [
+    (None, True, True), ("general-purpose", True, True), ("supervisor:worker", True, True), ("worker", True, True),
+    ("supervisor:implementer", True, False), ("implementer", True, False),
+    ("supervisor:senior-implementer", True, False), ("senior-implementer", True, False),
+    ("supervisor:reviewer", False, True), ("reviewer", False, True),
+])
+def test_suggestion_fires_for_each_generic_type_by_role(routed, env, sub, fires_impl, fires_review):
+    tp = make_session(env["tmp"], main_lines=[])
+    for prompt, fires, who in ((TEST_PROMPT, fires_impl, "fixture:test-writer"), (WF_PROMPT, fires_review, "fixture:wf-checker")):
+        led = supervisor.Ledger(f"s-{who}", supervisor.Pricing.load())
+        out = supervisor.h_pre_tool_use(spawn(tp, sub, prompt), supervisor.DEFAULTS, led, str(env["project"]))
+        if fires:
+            assert ctx_of(out) == (f"supervisor: a specialist is installed for this: {who} (matches "
+                                   f"{'tests/api/test_orders.py' if 'test' in who else '.github/workflows/ci.yml'}). "
+                                   "Prefer it for this slice unless the work falls outside its description.")
+            assert led.state["suggestions"][0]["generic"] == supervisor.clean_label(sub or "general-purpose")
+        else:
+            assert ctx_of(out) == ""
+
+
+@pytest.mark.parametrize("sub,prompt", [
+    ("fixture:test-writer", TEST_PROMPT),                      # a specialist spawn
+    ("general-purpose", "Port the orders tests to the new fixture."),  # no path
+    ("general-purpose", "Edit src/orders/service.py, e.g. the 2.1.258 path."),  # non-matching path
+    ("Explore", TEST_PROMPT),                                  # not a generic type
+])
+def test_suggestion_silent_cases(routed, env, sub, prompt):
+    tp = make_session(env["tmp"], main_lines=[])
+    led = supervisor.Ledger("sess1", supervisor.Pricing.load())
+    assert ctx_of(supervisor.h_pre_tool_use(spawn(tp, sub, prompt), supervisor.DEFAULTS, led, str(env["project"]))) == ""
+    assert led.state["suggestions"] == []
+
+
+def test_suggestion_once_per_session_and_specialist_and_survives_reload(routed, env):
+    tp = make_session(env["tmp"], main_lines=[])
+    led = supervisor.Ledger("sess1", supervisor.Pricing.load())
+    assert "fixture:test-writer" in ctx_of(supervisor.h_pre_tool_use(spawn(tp, None, TEST_PROMPT), supervisor.DEFAULTS, led, str(env["project"])))
+    led.save()
+    again = supervisor.Ledger("sess1", supervisor.Pricing.load())  # a new hook process
+    assert ctx_of(supervisor.h_pre_tool_use(spawn(tp, None, "Now conftest.py too."), supervisor.DEFAULTS, again, str(env["project"]))) == ""
+    assert "fixture:wf-checker" in ctx_of(supervisor.h_pre_tool_use(spawn(tp, None, WF_PROMPT), supervisor.DEFAULTS, again, str(env["project"])))
+    other = supervisor.Ledger("sess2", supervisor.Pricing.load())
+    assert "fixture:test-writer" in ctx_of(supervisor.h_pre_tool_use(spawn(tp, None, TEST_PROMPT), supervisor.DEFAULTS, other, str(env["project"])))
+
+
+def test_suggestion_absent_on_a_denied_spawn(routed, env):
+    tp = make_session(env["tmp"], main_lines=[])
+    led = supervisor.Ledger("sess1", supervisor.Pricing.load())
+    out = supervisor.h_pre_tool_use(spawn(tp, "general-purpose", TEST_PROMPT, model="fable"), ENFORCE, led, str(env["project"]))
+    assert out["hookSpecificOutput"]["permissionDecision"] == "deny"
+    assert "additionalContext" not in out["hookSpecificOutput"] and led.state["suggestions"] == []
+
+
+def test_suggestion_off_by_config_and_a_project_may_only_turn_it_off(routed, env):
+    tp = make_session(env["tmp"], main_lines=[])
+    led = supervisor.Ledger("sess1", supervisor.Pricing.load())
+    off = dict(supervisor.DEFAULTS, suggest_specialists=False)
+    assert ctx_of(supervisor.h_pre_tool_use(spawn(tp, None, TEST_PROMPT), off, led, str(env["project"]))) == ""
+    (env["project"] / ".claude" / "supervisor.json").write_text(json.dumps({"suggest_specialists": False}))
+    assert supervisor.load_config(str(env["project"]))["suggest_specialists"] is False
+    (env["tmp"] / "home" / ".claude" / "supervisor.json").write_text(json.dumps({"suggest_specialists": False}))
+    (env["project"] / ".claude" / "supervisor.json").write_text(json.dumps({"suggest_specialists": True}))
+    cfg = supervisor.load_config(str(env["project"]))
+    assert cfg["suggest_specialists"] is False
+    assert any("suggest_specialists" in n and "loosen" in n for n in cfg["_ignored"])
+
+
+def test_suggestion_skips_broken_agent_files_and_never_fails_the_hook(routed, env, monkeypatch):
+    for f in ("test-writer.md", "wf-checker.md"):
+        (routed / f).unlink()
+    tp = make_session(env["tmp"], main_lines=[])
+    led = supervisor.Ledger("sess1", supervisor.Pricing.load())
+    assert ctx_of(supervisor.h_pre_tool_use(spawn(tp, None, "Fix src/app.py"), supervisor.DEFAULTS, led, str(env["project"]))) == ""
+    monkeypatch.setattr(supervisor, "installed_agents", lambda p: (_ for _ in ()).throw(RuntimeError("boom")))
+    out = supervisor.h_pre_tool_use(spawn(tp, "general-purpose", TEST_PROMPT), ENFORCE, led, str(env["project"]))
+    assert out["hookSpecificOutput"]["updatedInput"]["subagent_type"] == "supervisor:worker"  # the pin survives
+    assert ctx_of(out) == ""
+
+
+def test_suggestion_composes_with_the_pin(routed, env):
+    tp = make_session(env["tmp"], main_lines=[])
+    led = supervisor.Ledger("sess1", supervisor.Pricing.load())
+    out = supervisor.h_pre_tool_use(spawn(tp, "general-purpose", TEST_PROMPT), ENFORCE, led, str(env["project"]))
+    hso = out["hookSpecificOutput"]
+    assert hso["updatedInput"]["subagent_type"] == "supervisor:worker" and hso["updatedInput"]["model"] == "sonnet"
+    assert hso["additionalContext"].startswith("supervisor: a specialist is installed for this: fixture:test-writer")
+    assert "routed to supervisor:worker" in out["systemMessage"]
+
+
+def test_conversion_is_recorded_and_counted_in_status(routed, env):
+    tp = make_session(env["tmp"], main_lines=[])
+    led = supervisor.Ledger("sess1", supervisor.Pricing.load())
+    supervisor.h_pre_tool_use(spawn(tp, "supervisor:implementer", TEST_PROMPT), supervisor.DEFAULTS, led, str(env["project"]))
+    supervisor.h_pre_tool_use(spawn(tp, None, WF_PROMPT), supervisor.DEFAULTS, led, str(env["project"]))
+    supervisor.h_pre_tool_use(spawn(tp, "fixture:test-writer", TEST_PROMPT), supervisor.DEFAULTS, led, str(env["project"]))
+    conv = {x["specialist"]: x["converted"] for x in led.state["suggestions"]}
+    assert conv == {"fixture:test-writer": True, "fixture:wf-checker": False}
+    report = led.report(supervisor.DEFAULTS)
+    assert "Specialist suggestions: 2, converted: 1" in report
+    assert "- supervisor:implementer → fixture:test-writer (converted)" in report
+
+
+def test_dormant_still_pins_nothing_and_denies_nothing_but_suggests(routed, env):
+    tp = make_session(env["tmp"], main_lines=assistant_lines("m1", "claude-fable-5-1", usage(out=400_000), blocks=1))
+    led = supervisor.Ledger("sess1", supervisor.Pricing.load())
+    out = supervisor.h_pre_tool_use(spawn(tp, "general-purpose", TEST_PROMPT), supervisor.DEFAULTS, led, str(env["project"]))
+    assert set(out) == {"hookSpecificOutput"} and set(out["hookSpecificOutput"]) == {"hookEventName", "additionalContext"}
+    assert led.state["spawns"][-1]["action"] == "dormant:rewrite"
+    fork = supervisor.h_pre_tool_use(spawn(tp, "fork", TEST_PROMPT), supervisor.DEFAULTS, led, str(env["project"]))
+    assert "permissionDecision" not in (fork.get("hookSpecificOutput") or {})
+    start = supervisor.h_session_start({"session_id": "sess1", "transcript_path": str(tp)}, supervisor.DEFAULTS, led)
+    assert "nothing is pinned or denied; at most a one-line suggestion or warning" in start["hookSpecificOutput"]["additionalContext"]
+
+
+def test_path_tokens_are_narrow():
+    toks = supervisor.path_tokens('See "tests/test_a.py:12", `conftest.py`, e.g. 2.1.258, https://x.io/a.py and ./src/b.ts. Done.', "/proj")
+    assert toks == ["tests/test_a.py", "conftest.py", "src/b.ts"]
+    assert supervisor.path_tokens("/proj/tests/test_c.py", "/proj") == ["tests/test_c.py"]
+    assert len(supervisor.path_tokens(" ".join(f"d/f{i}.py" for i in range(500)))) == supervisor.PATH_TOKEN_MAX
+    assert supervisor.route_matches([".github/workflows/*.yml"], "/abs/repo/.github/workflows/ci.yml")
+    assert supervisor.route_matches(["*.tf"], "infra/main.tf") and not supervisor.route_matches(["*.tf"], "infra/main.tfvars")
+
+
+# --------------------------------------------------------------------------- turn countdown (roadmap#193)
+
+
+def worker_call(tp, aid, atype):
+    return dict(hook_base(tp), tool_name="Read", tool_input={"file_path": "x"}, agent_id=aid, agent_type=atype)
+
+
+def test_countdown_warns_at_75_and_90_percent_exactly_once_each(env):
+    (env["project"] / ".claude" / "agents").mkdir()
+    (env["project"] / ".claude" / "agents" / "counter.md").write_text(agent_md("counter", "Counts.", max_turns=10))
+    tp = make_session(env["tmp"], main_lines=[])
+    warned = []
+    for i in range(1, 13):
+        led = supervisor.Ledger("sess1", supervisor.Pricing.load())  # a fresh process per call, as in the field
+        out = supervisor.h_pre_tool_use(worker_call(tp, "a1", "counter"), supervisor.DEFAULTS, led, str(env["project"]))
+        led.save()
+        if ctx_of(out):
+            warned.append((i, ctx_of(out)))
+    assert [i for i, _ in warned] == [8, 9]
+    assert warned[0][1] == ("supervisor: about 8 of your 10 turns are used. Finish now: if you were given a report path,"
+                            " update that file; otherwise make your next message the finished report. A run that ends"
+                            " at the limit without one loses the work.")
+
+
+def test_countdown_per_agent_and_silent_without_max_turns(env):
+    (env["project"] / ".claude" / "agents").mkdir()
+    (env["project"] / ".claude" / "agents" / "counter.md").write_text(agent_md("counter", "Counts.", max_turns=4))
+    (env["project"] / ".claude" / "agents" / "free.md").write_text(agent_md("free", "No limit."))
+    tp = make_session(env["tmp"], main_lines=[])
+    led = supervisor.Ledger("sess1", supervisor.Pricing.load())
+    free = [ctx_of(supervisor.h_pre_tool_use(worker_call(tp, "f1", "free"), supervisor.DEFAULTS, led, str(env["project"]))) for _ in range(20)]
+    assert free == [""] * 20
+    a = [ctx_of(supervisor.h_pre_tool_use(worker_call(tp, "a1", "counter"), supervisor.DEFAULTS, led, str(env["project"]))) for _ in range(5)]
+    b = [ctx_of(supervisor.h_pre_tool_use(worker_call(tp, "b1", "counter"), supervisor.DEFAULTS, led, str(env["project"]))) for _ in range(2)]
+    assert [bool(x) for x in a] == [False, False, True, True, False]  # 3/4 = 75%, 4/4 >= 90%
+    assert b == ["", ""]
+    # the main thread (no agent_id) is never counted
+    main = supervisor.h_pre_tool_use(dict(hook_base(tp), tool_name="Read", tool_input={}), supervisor.DEFAULTS, led, str(env["project"]))
+    assert ctx_of(main) == ""
+
+
+def test_countdown_never_fails_the_hook(env, monkeypatch):
+    tp = make_session(env["tmp"], main_lines=[])
+    led = supervisor.Ledger("sess1", supervisor.Pricing.load())
+    monkeypatch.setattr(supervisor, "declared_max_turns", lambda *a: (_ for _ in ()).throw(OSError("gone")))
+    assert supervisor.h_pre_tool_use(worker_call(tp, "a1", "counter"), supervisor.DEFAULTS, led, str(env["project"])) == {}
+
+
+# --------------------------------------------------------------------------- spec check at spawn time (roadmap#193)
+
+
+def test_spawn_spec_check_warns_once_per_content_and_is_silent_on_a_clean_spec(env):
+    specs = env["project"] / ".supervisor" / "specs"
+    specs.mkdir(parents=True)
+    (specs / "thin.md").write_text("# Spec\n\nDo the thing.\n")
+    (specs / "good.md").write_text(GOOD_SPEC)
+    tp = make_session(env["tmp"], main_lines=[])
+    led = supervisor.Ledger("sess1", supervisor.Pricing.load())
+    proj = str(env["project"])
+    first = ctx_of(supervisor.h_pre_tool_use(spawn(tp, "fixture:x", "Implement .supervisor/specs/thin.md exactly.", cwd=proj), supervisor.DEFAULTS, led, proj))
+    assert first.startswith("supervisor: spec check on specs/thin.md: no Goal line")
+    assert "(+1 more)" in first and "\n" not in first
+    assert ctx_of(supervisor.h_pre_tool_use(spawn(tp, "fixture:x", "Implement .supervisor/specs/thin.md exactly.", cwd=proj), supervisor.DEFAULTS, led, proj)) == ""
+    (specs / "thin.md").write_text("# Spec\n\nDo the thing, edited.\n")
+    assert "specs/thin.md" in ctx_of(supervisor.h_pre_tool_use(spawn(tp, "fixture:x", "Implement .supervisor/specs/thin.md", cwd=proj), supervisor.DEFAULTS, led, proj))
+    assert ctx_of(supervisor.h_pre_tool_use(spawn(tp, "fixture:x", f"Implement {specs / 'good.md'}", cwd=proj), supervisor.DEFAULTS, led, proj)) == ""
+
+
+def test_spawn_spec_check_finds_an_md_introduced_as_a_spec_and_never_denies(env):
+    other = env["tmp"] / "notes"
+    other.mkdir()
+    (other / "plan.md").write_text("")
+    tp = make_session(env["tmp"], main_lines=[])
+    led = supervisor.Ledger("sess1", supervisor.Pricing.load())
+    out = supervisor.h_pre_tool_use(spawn(tp, "fixture:x", f"Implement the spec at {other / 'plan.md'}.", cwd=str(env["tmp"])), ENFORCE, led, str(env["project"]))
+    assert "permissionDecision" not in out["hookSpecificOutput"]
+    assert ctx_of(out).startswith("supervisor: spec check on notes/plan.md: error: spec is empty")
+    led2 = supervisor.Ledger("sess2", supervisor.Pricing.load())
+    assert ctx_of(supervisor.h_pre_tool_use(spawn(tp, "fixture:x", f"Read {other / 'plan.md'} for context.", cwd=str(env["tmp"])), ENFORCE, led2, str(env["project"]))) == ""
+
+
+# --------------------------------------------------------------------------- turn-limit stop (roadmap#193)
+
+# The shape a real -p session on 2.1.346 returned for a foreground worker that
+# hit maxTurns 4 (2026-12-14); only the field names and the harness sentence
+# are copied, the partial text is a placeholder.
+LIMIT_NOTE = ("NOTE: this agent stopped at its 4-turn limit before finishing. The text below is PARTIAL output;"
+              " treat it as incomplete. Send the agent a message (SendMessage) to let it continue from where it stopped.")
+
+
+def limit_response(structured=True, aid="a78519a9d54243d1f"):
+    r = {"status": "completed", "agentId": aid, "agentType": "route-probe", "totalToolUseCount": 4,
+         "content": [{"type": "text", "text": LIMIT_NOTE}, {"type": "text", "text": "partial text"}]}
+    if structured:
+        r["turnLimit"] = {"turns": 4, "note": LIMIT_NOTE}
+    return r
+
+
+def post_agent(tp, resp, sub="route-probe", **ti):
+    return dict(hook_base(tp), hook_event_name="PostToolUse", tool_name="Agent",
+                tool_input={"subagent_type": sub, "prompt": "p", **ti}, tool_response=resp)
+
+
+@pytest.mark.parametrize("structured", [True, False])
+def test_turn_limit_stop_says_resume_once_per_worker(env, structured):
+    tp = make_session(env["tmp"], main_lines=[])
+    led = supervisor.Ledger("sess1", supervisor.Pricing.load())
+    out = supervisor.h_post_tool_use(post_agent(tp, limit_response(structured)), ENFORCE, led, str(env["project"]))
+    msg = out["hookSpecificOutput"]["additionalContext"]
+    assert msg == ("supervisor: worker 'route-probe' stopped at its 4-turn limit before finishing. Resume that same agent"
+                   " with SendMessage to agent id a78519a9d54243d1f, asking for its report only and no further tool calls;"
+                   " do not re-spawn it, which pays for every turn again.")
+    assert led.state["turn_limit_stops"][0]["agent_id"] == "a78519a9d54243d1f" and led.state["deaths"] == []
+    assert supervisor.h_post_tool_use(post_agent(tp, limit_response(structured)), ENFORCE, led, str(env["project"])) == {}
+    assert "Workers stopped at their turn limit: 1" in led.report(ENFORCE)
+    named = supervisor.h_post_tool_use(post_agent(tp, limit_response(structured, aid="b2"), name="probe"), ENFORCE, led, str(env["project"]))
+    assert "SendMessage to probe (agent id b2)" in named["hookSpecificOutput"]["additionalContext"]
+
+
+def test_turn_limit_stop_needs_the_harness_marker(env):
+    tp = make_session(env["tmp"], main_lines=[])
+    led = supervisor.Ledger("sess1", supervisor.Pricing.load())
+    no_report = {"status": "completed", "agentId": "c1", "content": [{"type": "text", "text": "Report handed back."}]}
+    quoted = {"status": "completed", "agentId": "c2", "content": [{"type": "text", "text": "## Result\nDONE\n" + LIMIT_NOTE}]}
+    for resp in (no_report, quoted):
+        assert supervisor.h_post_tool_use(post_agent(tp, resp), ENFORCE, led, str(env["project"])) == {}
+    assert led.state["turn_limit_stops"] == []
+
+
+def test_turn_limit_stop_recorded_silently_in_observe_and_ignored_when_dormant(env):
+    tp = make_session(env["tmp"], main_lines=[])
+    led = supervisor.Ledger("sess1", supervisor.Pricing.load())
+    assert supervisor.h_post_tool_use(post_agent(tp, limit_response()), dict(supervisor.DEFAULTS, mode="observe"), led, str(env["project"])) == {}
+    assert len(led.state["turn_limit_stops"]) == 1
+    led2 = supervisor.Ledger("sess2", supervisor.Pricing.load())
+    assert supervisor.h_post_tool_use(post_agent(tp, limit_response()), supervisor.DEFAULTS, led2, str(env["project"])) == {}
+    assert led2.state["turn_limit_stops"] == []
+
+
+def test_agent_discovery_in_the_version_cache_lists_plugins_not_versions(env, monkeypatch):
+    monkeypatch.setattr(supervisor, "agent_sources", REAL_AGENT_SOURCES)
+    cache = env["tmp"] / "cfg" / "plugins" / "cache" / "m"
+    for plugin, ver in (("supervisor", "2.6.0"), ("supervisor", "2.5.0"), ("other", "1.0.0")):
+        (cache / plugin / ver / "agents").mkdir(parents=True)
+        (cache / plugin / ver / "agents" / "impl.md").write_text(agent_md("impl", f"{plugin} {ver}.", max_turns=7))
+    monkeypatch.setattr(supervisor, "PLUGIN_ROOT", cache / "supervisor" / "2.6.0")
+    rows = {r["agent"]: r for r in supervisor.installed_agents(None)}
+    assert sorted(rows) == ["other:impl", "supervisor:impl"]
+    assert rows["supervisor:impl"]["description"] == "supervisor 2.6.0."
+
+
+def test_countdown_resolves_namespaced_plugin_agents(env):
+    assert supervisor.declared_max_turns("supervisor:implementer", None) == 60
+    assert supervisor.declared_max_turns("py-testing:test-implementer", None) == 60
+    assert supervisor.declared_max_turns("supervisor:worker", None) == 0
+    assert supervisor.declared_max_turns("nosuch:agent", None) == 0
+
+
+def test_headless_worker_may_invoke_skills(env, tmp_path):
+    spec_file = tmp_path / "s.md"
+    spec_file.write_text(GOOD_SPEC)
+    out = supervisor.run_worker_once(str(spec_file), "supervisor:implementer", "1", tmp_path / "out", dict(supervisor.DEFAULTS), dry_run=True)
+    tools = out["cmd"][out["cmd"].index("--allowedTools") + 1: out["cmd"].index("--plugin-dir")]
+    assert "Skill" in tools and "Skill" in supervisor.DEFAULT_WORKER_TOOLS
+
+
+@pytest.mark.parametrize("prompt,expected", [
+    ("Edit `tests/test_orders.py`. Then run", "tests/test_orders.py"),
+    ("Change **`src/a.py`**. Then stop", "src/a.py"),
+    ("Port the module (`tests/test_x.py`). Done", "tests/test_x.py"),
+])
+def test_path_tokens_strip_nested_wrapping(prompt, expected):
+    assert expected in supervisor.path_tokens(prompt)
+
+
+def test_suggestion_fires_for_a_backticked_path_ending_a_sentence(routed, env):
+    tp = make_session(env["tmp"], main_lines=[])
+    led = supervisor.Ledger("sess1", supervisor.Pricing.load())
+    out = supervisor.h_pre_tool_use(spawn(tp, None, "Edit `tests/test_orders.py`. Then run"), supervisor.DEFAULTS, led, str(env["project"]))
+    assert "fixture:test-writer (matches tests/test_orders.py)" in ctx_of(out)
+
+
+def test_spawn_spec_reads_only_md_files_inside_the_session_directory(env):
+    proj = env["project"]
+    specs = proj / ".supervisor" / "specs"
+    specs.mkdir(parents=True)
+    (specs / "notes.txt").write_text("")                      # not markdown
+    outside = env["tmp"] / "elsewhere"
+    outside.mkdir()
+    (outside / "x.md").write_text("")                         # outside cwd
+    (outside / ".supervisor" / "specs").mkdir(parents=True)
+    (outside / ".supervisor" / "specs" / "y.md").write_text("")
+    (specs / "link.md").symlink_to(outside / "x.md")           # a symlink pointing out
+    (specs / "inside.md").write_text("")
+    tp = make_session(env["tmp"], main_lines=[])
+    led = supervisor.Ledger("sess1", supervisor.Pricing.load())
+    for prompt in ("Implement .supervisor/specs/notes.txt", f"Implement the spec at {outside / 'x.md'}",
+                   f"Implement {outside / '.supervisor' / 'specs' / 'y.md'}", f"Implement {proj}/.supervisor/specs/../../../elsewhere/x.md",
+                   "Implement .supervisor/specs/link.md"):
+        assert ctx_of(supervisor.h_pre_tool_use(spawn(tp, "fixture:x", prompt, cwd=str(proj)), supervisor.DEFAULTS, led, str(proj))) == "", prompt
+    assert led.state["spec_checks"] == []
+    hit = ctx_of(supervisor.h_pre_tool_use(spawn(tp, "fixture:x", "Implement .supervisor/specs/inside.md", cwd=str(proj)), supervisor.DEFAULTS, led, str(proj)))
+    assert hit.startswith("supervisor: spec check on specs/inside.md: error: spec is empty")
