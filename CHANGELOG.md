@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.6.1](https://github.com/konyklabs/claude-plugins/compare/v2.6.0...v2.6.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **supervisor:** price Fable 5.2, Sonnet 5.5 and Haiku 5.5 from their own rows (konyklabs/roadmap[#193](https://github.com/konyklabs/claude-plugins/issues/193)) ([#45](https://github.com/konyklabs/claude-plugins/issues/45)) ([58daa58](https://github.com/konyklabs/claude-plugins/commit/58daa583b2d7b0f4e859c076e00a41ee589cc644))
+
 ## [2.6.0](https://github.com/konyklabs/claude-plugins/compare/v2.5.0...v2.6.0) (2026-10-29)
 
 
