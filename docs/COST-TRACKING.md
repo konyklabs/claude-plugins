@@ -47,9 +47,11 @@ budget you set is one you have measured.
 Guardrails on, the policy injected once at session start, no per-turn
 line. The status line carries the spend.
 
-**Off** (default): dormant. Spend is tracked; nothing is pinned, denied or
-injected until the session is armed with `/supervisor:start`, `/supervisor:on`
-or `/supervisor:explore`.
+**Off** (default): dormant. Spend is tracked; nothing is pinned or denied, and
+at most one-line suggestions and warnings are added (a specialist for a
+generic spawn, a worker's turn countdown, a spec check's findings) until the
+session is armed with `/supervisor:start`, `/supervisor:on` or
+`/supervisor:explore`.
 
 **Enforce**: guardrails on, one spend line per turn. What an armed session
 runs in, and what a project file can make the default.
@@ -138,8 +140,10 @@ The checklist for a machine where every installed thing is audited:
    tree, scanned), and load them with `claude --plugin-dir <zip>`. No
    marketplace, no git clone, no network.
 2. Start in observe mode (`{"mode": "observe", "readout": "off"}` in
-   `~/.claude/supervisor.json`) with the status line. Nothing is denied,
-   nothing is injected; the ledger still prices every turn.
+   `~/.claude/supervisor.json`) with the status line. Nothing is denied and
+   no readout is injected (one-line suggestions and warnings still are;
+   `suggest_specialists: false` turns the first off); the ledger still prices
+   every turn.
 3. After a few sessions, `supervisor.py budget history` says what a session
    costs there. Set the budget from that number, switch to enforce.
 4. Every file the plugins read or write is listed under "Supply chain";

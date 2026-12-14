@@ -64,7 +64,7 @@ spike leaves a five-line note; drop leaves one line saying why.
 
 ### 1. Start fresh, in the repository, and arm it
 
-Installed is not armed. The first thing in context is one line saying the plugin is dormant and how to arm it; until you do, spend is tracked and nothing is pinned, denied or injected, and the model cannot invoke the plugin's skills on its own. `/supervisor:start <task>` arms it as part of starting the task (step 2); `/supervisor:on` arms it without a brief; `/supervisor:off` stands it down for the session. A repository that wants every session armed sets `mode: enforce` in `.claude/supervisor.json`. If the plugin is not loaded at all, nothing below is enforced; `claude plugin list` settles it.
+Installed is not armed. The first thing in context is one line saying the plugin is dormant and how to arm it; until you do, spend is tracked and nothing is pinned or denied; at most a one-line suggestion or warning is added (a specialist for a generic spawn, a worker's turn countdown, a spec check's findings; `suggest_specialists: false` turns the first off), and the model cannot invoke the plugin's skills on its own. `/supervisor:start <task>` arms it as part of starting the task (step 2); `/supervisor:on` arms it without a brief; `/supervisor:off` stands it down for the session. A repository that wants every session armed sets `mode: enforce` in `.claude/supervisor.json`. If the plugin is not loaded at all, nothing below is enforced; `claude plugin list` settles it.
 
 Once armed, the policy text and a spend line arrive in context, unless `readout` is `off`, in which case the status line carries the spend instead.
 
@@ -138,7 +138,7 @@ The plan file, the decisions and one line per slice go somewhere that outlives t
 | **opus** · high | `supervisor:senior-implementer` | Spec-able but intricate: concurrency, subtle fixtures, a refactor that must stay green throughout. Sonnet failed once. |
 | **sonnet** · medium | `supervisor:implementer`<br>`py-testing:test-implementer` | The spec names the files, the definition of done and the tests. Mechanical, pattern-following, porting. |
 | **opus** · medium | `supervisor:reviewer` | A diff against its spec. Returns findings as JSON with failure scenarios. |
-| **haiku** · low | `supervisor:scout` | Where is X, which files touch Y, which tests use fixture Z. Returns `path:line`, never whole files. |
+| **haiku** · medium | `supervisor:scout` | Where is X, which files touch Y, which tests use fixture Z. Returns `path:line`, never whole files. |
 
 The test that settles most rows: if you can write the spec, it is not the expensive model's to implement.
 
