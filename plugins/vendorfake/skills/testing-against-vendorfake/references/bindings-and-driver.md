@@ -1,6 +1,6 @@
 # Bindings and the driver
 
-Fetched 2026-10-29 (first 2026-10-29) from the vendorfake repository at tag v0.8.0 (0145227): docs/start/bindings.md, docs/concepts/unit.md, docs/concepts/seed.md, docs/reference/control-plane.md, examples/pytest-consumer/conftest.py and test_clover.py.
+Fetched 2026-12-14 (first 2026-10-29) from the vendorfake repository at tag v0.11.0 (b1a3d8e): docs/start/bindings.md, docs/concepts/unit.md, docs/concepts/seed.md, docs/reference/control-plane.md, examples/pytest-consumer/conftest.py and test_clover.py.
 
 ## Contents
 
@@ -18,9 +18,9 @@ Fetched 2026-10-29 (first 2026-10-29) from the vendorfake repository at tag v0.8
 bindings.md: "Four ways to run a unit, from fastest-and-most-isolated to
 most-like-production. All four are the same [unit](../concepts/unit.md) — same
 state machine, same seed, same faults — differing only in how a client reaches
-it." — https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/start/bindings.md
+it." — https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/start/bindings.md
 
-In process, sync (https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/start/bindings.md#in-process-sync):
+In process, sync (https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/start/bindings.md#in-process-sync):
 
 ```python
 from vendorfake.testing import unit
@@ -33,7 +33,7 @@ with unit("square") as square:
 "By default an unmatched request raises `vendorfake.testing.UnmatchedRequest`
 (an `AssertionError`) rather than answering the vendor's 404".
 
-In process, async (https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/start/bindings.md#in-process-async): "Three entry
+In process, async (https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/start/bindings.md#in-process-async): "Three entry
 points, all yielding the same `vendorfake.testing.StartedUnit`: `.async_client`
 on a `unit(...)` block when your test is `async def` but your fixture is not,
 `async_unit(...)` when your fixture is `async def` too, and the
@@ -47,7 +47,7 @@ async def clover():
         yield started
 ```
 
-Served (https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/start/bindings.md#served):
+Served (https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/start/bindings.md#served):
 
 ```python
 from vendorfake.testing import served, unit, serve_in_thread
@@ -64,13 +64,13 @@ with unit("square") as started:
 a service configured by URL, a language binding with no custom-transport seam,
 or a webhook subscriber that must receive a real POST over loopback."
 
-Container (https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/start/bindings.md#container): "One image, every vendor;
+Container (https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/start/bindings.md#container): "One image, every vendor;
 which one it serves is chosen at run time, never baked into the image. Reach for
 this when the consumer under test is not a Python process".
 
 ## 2. `served(env=)`'s special variables
 
-bindings.md (https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/start/bindings.md#served), "Four variables behave specially":
+bindings.md (https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/start/bindings.md#served), "Four variables behave specially":
 
 - "`VENDORFAKE_HOST`, `VENDORFAKE_PORT`, `VENDORFAKE_LOG_LEVEL` — refused with
   a `ValueError` naming the parameter to use, rather than silently beaten by
@@ -83,7 +83,7 @@ bindings.md (https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/start/bind
 
 ## 3. The pytest plugin
 
-bindings.md (https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/start/bindings.md#the-pytest-plugin): "Installing
+bindings.md (https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/start/bindings.md#the-pytest-plugin): "Installing
 vendorfake registers exactly one `pytest11` entry point, `vendorfake` (module
 `vendorfake.pytest`): one marker and three fixtures, no options, no session hook,
 no autouse fixture."
@@ -107,11 +107,11 @@ preference": stay on the structural `Seed` (`seed.credentials`, `seed.token`);
 enforces: `assert isinstance(seed, CloverSeed)`"; "Call `unit("clover")` from a
 fixture of your own instead: the literal overload yields
 `StartedUnit[CloverSeed]` with no assertion at all." —
-https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/start/bindings.md#narrowing-the-seed-under-a-type-checker
+https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/start/bindings.md#narrowing-the-seed-under-a-type-checker
 
 ## 4. The driver
 
-unit.md (https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/concepts/unit.md#driver): "Every method below is expressed
+unit.md (https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/concepts/unit.md#driver): "Every method below is expressed
 against the control plane, which every binding serves identically".
 
 | Method | unit.md's meaning |
@@ -125,14 +125,14 @@ against the control plane, which every binding serves identically".
 | `requests(operation_id=, route=, unmatched=, limit=)` | "the request log, filtered." |
 | `clear_requests()` | "draws a line under setup." |
 
-Signatures checked against the installed 0.8.0 on 2026-10-29:
+Signatures checked against the installed 0.11.0 on 2026-12-14:
 `subscribe(self, notification_url, event_types, signature_key, *, id=None)`,
 `requests(self, *, operation_id=None, route=None, unmatched=None, limit=100)`,
 `drain(self, *, timeout_s=120.0)`.
 
 ## 5. One contract, three bindings
 
-bindings.md (https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/start/bindings.md#one-contract-three-bindings):
+bindings.md (https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/start/bindings.md#one-contract-three-bindings):
 
 | Behaviour | In-process `unit()` | `served()` | CLI / container |
 |---|---|---|---|
@@ -143,18 +143,18 @@ bindings.md (https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/start/bind
 
 ## 6. Seeds
 
-seed.md (https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/concepts/seed.md#what-every-seed-has-in-common): "Five fields
+seed.md (https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/concepts/seed.md#what-every-seed-has-in-common): "Five fields
 on `vendorfake.testing.Seed`, for a test parametrized across vendors":
 `token`, `credentials`, `auth`, `read_only_auth`, `event_types` ("the webhook
 event vocabulary this vendor actually sends").
 
-Token lifetimes (https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/concepts/seed.md#token-lifetimes): "Every seed token
+Token lifetimes (https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/concepts/seed.md#token-lifetimes): "Every seed token
 field is a lifetime *relative to unit start*"; Clover's are
 `access_token_expires_in_ms`, `refresh_token_expires_in_ms`; "`0` means expired
 the instant the unit starts." On a running unit, Clover's entity fields are
 `access_token_expiration_ms` and `refresh_token_expiration_ms` "(epoch ms)".
 
-Overlays (https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/concepts/seed.md#seed-overlays): `seed_overlay=` "takes a
+Overlays (https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/concepts/seed.md#seed-overlays): `seed_overlay=` "takes a
 **partial** seed document and merges it over the profile's before the store is
 hydrated". Refused: a collection the vendor does not have ("Conformance clause
 **C36** asserts the refusal on every vendor."), and "On Square and Clover that is
@@ -162,12 +162,12 @@ hydrated". Refused: a collection the vendor does not have ("Conformance clause
 different credentials or a different tenant, point the profile at a whole seed
 document of your own — its `seed` key, or `VENDORFAKE_SEED`".
 
-Ids (https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/concepts/seed.md#ids-are-deterministic-not-unique): "Two
+Ids (https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/concepts/seed.md#ids-are-deterministic-not-unique): "Two
 `unit("square")` blocks mint the same order ids, tokens and codes in the same
 order, from separate stores". Pass `seed=2` for two units that must diverge.
 
 The seeded values per vendor are seed.md's "The shipped scenario" tables
-(https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/concepts/seed.md#the-shipped-scenario); Clover's: app
+(https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/concepts/seed.md#the-shipped-scenario); Clover's: app
 `UNITCLOVERAPP` / `unit-clover-app-secret`, merchant `HRVSTRYE12345` in every
 `/v3` path, items `CRAFTBEER0750`, `ESPRESSO00300` (modifier group
 `MODGROUPMILK1`), `CROISSANT0450`. Square's: app
@@ -176,7 +176,7 @@ The seeded values per vendor are seed.md's "The shipped scenario" tables
 
 ## 7. The control-plane rows a test uses
 
-control-plane.md (https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/reference/control-plane.md):
+control-plane.md (https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/reference/control-plane.md):
 
 | Method | Path | Summary |
 | --- | --- | --- |
@@ -191,12 +191,12 @@ control-plane.md (https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/refer
 
 ## 8. Sources
 
-- https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/start/bindings.md
-- https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/concepts/unit.md
-- https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/concepts/seed.md
-- https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/reference/control-plane.md
-- https://github.com/konyklabs/vendorfake/blob/v0.8.0/examples/pytest-consumer/conftest.py
-- https://github.com/konyklabs/vendorfake/blob/v0.8.0/examples/pytest-consumer/test_clover.py
+- https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/start/bindings.md
+- https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/concepts/unit.md
+- https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/concepts/seed.md
+- https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/reference/control-plane.md
+- https://github.com/konyklabs/vendorfake/blob/v0.11.0/examples/pytest-consumer/conftest.py
+- https://github.com/konyklabs/vendorfake/blob/v0.11.0/examples/pytest-consumer/test_clover.py
 
 The docs do not say which driver calls are safe while a delivery is in flight.
-Fetched 2026-10-29.
+Fetched 2026-12-14.

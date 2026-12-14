@@ -7,7 +7,7 @@ description: How a TypeScript project is configured so its tests and builds beha
 
 TypeScript 7.0 is current (7.0.2 on npm, announced 2026-07-08): the native
 compiler, typically 8 to 12 times faster on full builds, with no
-programmatic API (7.1, in beta since 2026-10-20, adds one), so tools that
+programmatic API (7.1, release candidate since 2026-12-04, adds one), so tools that
 embed the compiler (Vue, Angular, Svelte, Astro, typescript-eslint) stay on
 6.0 for now. TypeScript 6.0 (2026-03-23) changed the defaults under every
 config that relied on them; an upgrade PR reads both first.
@@ -69,8 +69,8 @@ rules.
   prefix `paths` targets with `./`.
 - `exclude` only narrows `include`; a file reached through an import is in
   the program regardless. `composite` additionally requires every
-  implementation file to be matched, or it is silently invisible to the
-  projects that reference it.
+  implementation file to be matched; `tsc` names the ones that are not, and a
+  dependent project built from stale `.d.ts` outputs misses their types.
 - `types: []` since 6.0 means `@types/node` is unseen until named or
   imported; the first `process.env` error after an upgrade is this.
 
@@ -139,11 +139,11 @@ vitest run --typecheck                 # the *.test-d.ts files, through tsc
 ## Sources
 
 typescriptlang.org tsconfig reference and handbook (project references,
-release notes 5.0), the TypeScript blog posts for 5.8, 5.9, 6.0 and 7.0,
-the npm registry (typescript 7.0.2, 7.1.0-beta; tsx 4.23.15; ts-node
-10.9.2; typescript-eslint 8.72.1), nodejs.org (typescript, packages, the release schedule), typescript-eslint
+release notes 5.0), the TypeScript blog posts for 5.7, 5.8, 5.9, 6.0, 7.0 and 7.1,
+the npm registry (typescript 7.0.2, 7.1.1-rc; tsx 4.23.16; ts-node
+10.9.2; typescript-eslint 8.75.0), nodejs.org (typescript, packages, the release schedule), typescript-eslint
 (project service), publint.dev, the arethetypeswrong and knip
-repositories, the Biome v2 and 2026 roadmap posts; fetched 2026-10-29.
-Not confirmed that day and left out: publint's flags, the `@types/node`
+repositories; fetched 2026-12-14.
+Not confirmed and left out: publint's flags, the `@types/node`
 versioning statement, tsx's transpile-only claim (blog only). Details and
 quotes in `references/`.

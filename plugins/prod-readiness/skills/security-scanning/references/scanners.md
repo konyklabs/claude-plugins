@@ -1,6 +1,6 @@
 # External scanners
 
-Fetched 2026-10-29 from each tool's GitHub README or releases page, PyPI page and documentation as cited below (first written without a date; every command and field re-verified on that date, current versions: gitleaks 8.30.1, pip-audit 2.10.1, bandit 1.9.4, semgrep 1.182.1, osv-scanner 2.7.0, trivy 0.76.1, lychee 0.24.2; `npm audit --json`'s `metadata.vulnerabilities` is not documented on npm's command page and was not re-verified).
+Fetched 2026-12-14 from each tool's GitHub README or releases page, PyPI page and documentation as cited below (first written without a date; every command and field re-verified on that date, current versions: gitleaks 8.30.1, pip-audit 2.10.1, bandit 1.9.4, semgrep 1.189.0, osv-scanner 2.7.1, trivy 0.77.0, lychee 0.24.2; `npm audit --json`'s `metadata.vulnerabilities` is not documented on npm's command page and was not re-verified).
 
 What the `tools` check runs, how each is installed from its maintainer,
 and how its output is kept small. The scanner never installs anything: a
@@ -103,11 +103,11 @@ Lockfiles against the OSV database. Maintainer: Google,
 https://github.com/google/osv-scanner/releases.
 
 ```
-osv-scanner --format json -r .
+osv-scanner scan -r . --format json
 ```
 
-`scan` is the default subcommand; the current docs write it out as
-`osv-scanner scan -r . --format json`.
+`scan source` is the default subcommand, so the bare `osv-scanner -r .` the
+scan script runs is equivalent; the docs' own examples write `scan` out.
 
 Summarize to vulnerability count by package. Overlaps pip-audit for
 Python; keep both when the project also has JavaScript or container

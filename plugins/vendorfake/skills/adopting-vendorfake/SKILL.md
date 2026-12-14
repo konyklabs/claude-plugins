@@ -17,8 +17,9 @@ when vendorfake is installed (`route` and `profile` need `--vendor` or
 Inventory the consumer's outbound vendor calls from its production code, not its
 docs, one `METHOD /path` per line. Run the `extending-vendorfake` skill's
 `fit_check.py` against `vendorfake routes --vendor <v> --json`. Known non-fits:
-vendorfake's Lightspeed is the Retail X-Series API only (any other Lightspeed API
-is a new vendor package); a client that hard-wires the vendor host needs a
+vendorfake's `lightspeed` is the Retail X-Series API and `lightspeed-k` the Restaurant
+K-Series (V1 authentication, order and pay; unofficial); any other Lightspeed API is a
+new vendor package; a client that hard-wires the vendor host needs a
 consumer-side base-URL seam first; a route missing at one tag
 may be in the next (`GET /v2/channels` arrived in 0.8.0). Any `missing` or
 `method` row: stop and go to `extending-vendorfake`. Exit 2 with no rows means the
@@ -28,7 +29,7 @@ inventory matched nothing: redo it, never read it as a fit.
 
 Nothing is published to a registry, and the machine that builds the image needs no
 checkout, git access or token: install from the release's source archive behind one ARG,
-`ARG VENDORFAKE_REF=v0.8.0` → `pip install "vendorfake[serve] @ https://github.com/konyklabs/vendorfake/archive/${VENDORFAKE_REF}.tar.gz"`.
+`ARG VENDORFAKE_REF=v0.11.0` → `pip install "vendorfake[serve] @ https://github.com/konyklabs/vendorfake/archive/${VENDORFAKE_REF}.tar.gz"`.
 The ARG is the one place to bump. A tag normally; `refs/heads/<branch>` or a sha
 to consume a branch before its tag, and then `__version__` reports the previous
 release and `docker compose build --no-cache` is needed, because the layer
@@ -41,7 +42,7 @@ caches on the ARG string. The Dockerfile is in `references/compose-stack.md`.
     build:
       context: ./vendorfake            # the Dockerfile from references/compose-stack.md
       args:
-        VENDORFAKE_REF: ${VENDORFAKE_REF:-v0.8.0}
+        VENDORFAKE_REF: ${VENDORFAKE_REF:-v0.11.0}
     environment:
       VENDORFAKE_VENDOR: clover
       VENDORFAKE_PROFILE: no-faults    # happy paths only; `full` carries chaos
@@ -69,7 +70,7 @@ caches on the ARG string. The Dockerfile is in `references/compose-stack.md`.
   `VENDORFAKE_VENDOR_REDIRECT_URI`; authorize answers 400 to any other.
 - What the fake cannot supply (a post-callback redirect base, say): set a placeholder host.
 - Square and Lightspeed: the same shape (redirect pin, authorize → code → callback;
-  Lightspeed's authorize is the `GET /connect` stand-in); read the seeded values from
+  X-Series authorize is the `GET /connect` stand-in, K-Series `GET /oauth/authorize`); read the seeded values from
   `GET /__unit/manifest` or seed.md.
 - Toast has no redirect flow: drop `VENDORFAKE_VENDOR_REDIRECT_URI`, which Toast's
   config refuses at startup (`extra_forbidden`, so the health check never passes).
@@ -83,6 +84,10 @@ the company the journey connects (one with no merchant yet) exists on every
 `compose up`, not only the first.
 
 ## 5. The first journey
+
+Written for Clover. Another vendor keeps the five steps and swaps the callback
+parameters and the read: K-Series returns `code` and `state` with no `merchant_id`;
+take each vendor's paths from `vendorfake routes --json`.
 
 1. Authorize with redirects off; read `code` from the `Location` query (302).
 2. Call the consumer's callback with `code`, `merchant_id`, `state`; assert the
@@ -132,12 +137,12 @@ A wrong path: `GET /__unit/requests/unmatched/near-misses` and the
 
 ## Sources
 
-vendorfake docs at tag v0.8.0 (0145227): start/install.md, start/bindings.md,
+vendorfake docs at tag v0.11.0 (b1a3d8e), the latest release: start/install.md, start/bindings.md,
 concepts/unit.md, concepts/seed.md, reference/env.md, reference/control-plane.md,
-reference/profiles.md, and the Clover surface source (clover/surface/oauth.py,
-clover/surface/webhooks.py, clover/config.py); fetched 2026-10-29. The docs are silent on the
-release-archive install form (install.md documents the git+ tag pin; the archive form was
-verified by building the image) and on whether the control-plane subscription route enforces
+reference/profiles.md, examples/compose-consumer, and the Clover surface source (clover/surface/oauth.py,
+clover/surface/webhooks.py, clover/config.py); fetched 2026-12-14. install.md documents the
+release-archive install form since 0.11.0 and ships `examples/compose-consumer` for it; the docs
+are silent on whether the control-plane subscription route enforces
 https (it does not: read from core/control/plane.py and core/webhooks/models.py). The journey
 shape, the two red runs and the settings list are this repository's own distillation, not a
 vendorfake page. Details and quotes in `references/`.

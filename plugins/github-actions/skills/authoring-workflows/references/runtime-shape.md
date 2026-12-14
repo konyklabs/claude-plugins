@@ -1,6 +1,6 @@
 # Runtime shape
 
-Fetched 2026-10-29 from https://docs.github.com/en/actions/reference/limits, https://docs.github.com/en/actions/using-workflows/caching-dependencies-to-speed-up-workflows, https://docs.github.com/en/actions/using-workflows/storing-workflow-data-as-artifacts, https://github.blog/news-insights/product-news/supercharging-github-actions-with-job-summaries, https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax, https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations, https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows, https://github.com/orgs/community/discussions/86087, https://github.com/rhysd/actionlint/releases, https://github.com/rhysd/actionlint/blob/main/docs/usage.md, https://docs.zizmor.sh, https://docs.zizmor.sh/usage/, https://github.com/zizmorcore/zizmor/releases, https://github.com/nektos/act.
+Fetched 2026-12-14 from https://docs.github.com/en/actions/reference/limits, https://docs.github.com/en/actions/using-workflows/caching-dependencies-to-speed-up-workflows, https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching, https://docs.github.com/en/actions/using-workflows/storing-workflow-data-as-artifacts, https://github.blog/news-insights/product-news/supercharging-github-actions-with-job-summaries, https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax, https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations, https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows, https://github.com/orgs/community/discussions/86087, https://github.com/rhysd/actionlint/releases, https://github.com/rhysd/actionlint/blob/main/docs/usage.md, https://docs.zizmor.sh, https://docs.zizmor.sh/usage/, https://github.com/zizmorcore/zizmor/releases, https://github.com/nektos/act.
 
 Contents: timeouts · concurrency and cancellation · cache key and
 restore-keys semantics · artifacts v4 · matrix and other limits ·
@@ -44,7 +44,7 @@ with that prefix (newest wins on a tie) —
 https://docs.github.com/en/actions/using-workflows/caching-dependencies-to-speed-up-workflows.
 
 ```yaml
-- uses: actions/cache@0000000000000000000000000000000000000000 # v4
+- uses: actions/cache@0000000000000000000000000000000000000000 # v6
   with:
     path: ~/.cache/pip
     key: pip-${{ hashFiles('requirements.txt') }}
@@ -63,6 +63,16 @@ in re-runs of that pull request. This scoping is also why a `restore-keys` prefi
 be poisoned across a trust boundary (see `supply-chain.md`): a fork PR
 run's cache is visible to the base-branch caches it inherits from, not the
 other way, but the prefix match doesn't itself check who wrote the entry.
+Only `push`, `workflow_dispatch`, `repository_dispatch`, `delete`,
+`registry_package`, `page_build` and `schedule` runs may write the default
+branch's cache scope; any other event that resolves to it
+(`pull_request_target`, `issue_comment`, `workflow_run`) restores but cannot
+save, and a failed save is a warning, not a failure. `cache-mode` (workflow
+or job level, propagated into reusable calls) takes `read`, `write`,
+`write-only` or `none`; omitted, it is `write` for those trusted triggers and
+`read` otherwise, and an explicit `write` on a low-trust trigger reopens the
+poisoning hole. github.com only (the GHES 3.20 caching page has no
+`cache-mode`).
 
 ## Artifacts v4: immutable
 
@@ -143,7 +153,7 @@ preflight script should treat `2` and `3` as their own failures, not as
 
 ### zizmor
 
-Version 1.31.1, released 2026-10-15 —
+Version 1.33.1, released 2026-11-22 —
 https://github.com/zizmorcore/zizmor/releases. Install with `pip install
 zizmor`, `pipx install zizmor`, or `uv tool install zizmor`. Runs offline
 unless `GH_TOKEN`, `GITHUB_TOKEN` or `ZIZMOR_GITHUB_TOKEN` is set (a token
@@ -176,4 +186,4 @@ smoke test, not proof it will behave identically on GitHub's own runners.
 
 URLs are listed in the Fetched line above and inline per section; the
 60-day schedule rule is a direct docs quote, but what counts as activity
-is undocumented and the community thread is anecdote. Fetched 2026-10-29.
+is undocumented and the community thread is anecdote. Fetched 2026-12-14.

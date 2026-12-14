@@ -19,8 +19,9 @@ once by the worker, once by the conductor sorting it out. This skill closes
 the gaps with at most five questions, writes `.supervisor/brief.md` in the one
 format the rest of the flow reads, and lints it with a script.
 
-This turn runs on Sonnet on purpose: the interview follows a fixed rubric and
-the user supplies the judgment. The override lasts for the invoking turn and
+Typed as `/supervisor:brief`, this turn runs on Sonnet on purpose (plan mode,
+auto mode or a model restriction can keep the session model; see Sources): the
+interview follows a fixed rubric and the user supplies the judgment. The override lasts for the invoking turn and
 the session model resumes on the next prompt, so the triage that follows is
 not on Sonnet.
 
@@ -41,8 +42,9 @@ ask one confirmation question before saving.
 If the task names up to about three files, read them. If it names an area,
 spawn ONE `supervisor:scout` before asking anything, for path:line facts: the
 files involved, the tests that cover them, the command that runs those tests.
-Questions grounded in the tree are the ones worth asking; ungrounded
-clarification rounds lose the user after about three (the Ambig-SWE finding).
+Questions grounded in the tree are the ones worth asking: in the Ambig-SWE
+study a model that explored first matched the information gain of one that
+asked at once with about half the questions.
 The brief points at locations, not contents.
 
 ## 4. Rank the gaps
@@ -112,22 +114,29 @@ and the triage belongs on the session model.
 
 ## Sources
 
-Fetched 2026-10-29 (first 2026-09-03). Claude Code best practices, "Brainstorm
+Fetched 2026-12-14 (first 2026-09-03). Claude Code best practices, "Brainstorm
 with Claude first" (the heading was "let Claude interview you"): ask Claude to
-interview you with multiple-choice questions, write the spec to a file, build
-from it in a fresh session. spec-kit `clarify`: five questions at most, one at
-a time, ordered by impact times uncertainty; each answerable by a short choice
-or a few words. `AskUserQuestion` (Agent SDK user-input page, "Question
-limits"): one to four questions per call, two to four options each, "Other"
-always available; removed from every subagent, which is why this skill has no
-`context: fork`. A question stays open until answered unless the user set
-`askUserQuestionTimeout`; on expiry Claude proceeds on its own judgment, so a
-"done" the user never typed is possible and the assumptions list must carry
-what was not answered. Skill frontmatter: `model:` applies to the invoking
-turn only, and in auto mode a model the classifier does not support (or one the
-organization's `availableModels` excludes) is silently not used, so the turn may
-run on the session model. The docs are silent on whether the override survives
-the AskUserQuestion round-trips within one turn; not verified here. Headless:
+interview you, it answers with multiple-choice questions, write the spec to a
+file, build from it in a fresh session. spec-kit `clarify`: five questions at
+most, one at a time, the top five by impact times uncertainty; each answerable
+by a short multiple-choice selection or a few words. `AskUserQuestion` (Agent
+SDK user-input page, "Limitations"): one to four questions per call, two to
+four options each, not available in subagents, which is why this skill has no
+`context: fork`; the Claude Code tools reference says the user can type their
+own text through the `Other` row. A question stays open until answered unless
+the user set `askUserQuestionTimeout` (`60s`, `5m`, `10m`, default `never`,
+user or managed settings only); on expiry the dialog submits what was already
+selected and Claude proceeds on its own judgment, so a "done" the user never
+typed is possible and the assumptions list must carry what was not answered.
+The timeout does not apply in background sessions, screen reader mode or
+Remote Control. Skill frontmatter: `model:` is the model for the turn when
+the user runs the skill with `/name`; when Claude runs the skill the session
+keeps its model, and so it can in plan mode, in auto mode and under model
+restrictions (`availableModels`), so the turn may run on the session model.
+The docs are silent on whether the override survives the AskUserQuestion
+round-trips within one turn; not verified here. Headless:
 `--permission-prompts none` removes AskUserQuestion from the tool set, and
-`dontAsk` denies it even when an allow rule matches; a plain `-p` run is still
+`dontAsk` denies it even when an allow rule matches; a `-p` run with no mode
+set starts in Manual mode (v2.1.302 and later), where a call that needs
+approval is denied, but AskUserQuestion's fate in a plain `-p` run is still
 not stated directly, so assume the skill cannot interview there.

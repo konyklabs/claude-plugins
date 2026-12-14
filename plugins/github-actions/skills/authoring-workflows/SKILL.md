@@ -39,7 +39,7 @@ jobs:
       id-token: write                 # OIDC; the only write this job holds
     steps:
       - uses: actions/checkout@0000000000000000000000000000000000000000 # v7
-      - uses: aws-actions/configure-aws-credentials@0000000000000000000000000000000000000000 # v5
+      - uses: aws-actions/configure-aws-credentials@0000000000000000000000000000000000000000 # v6
         with:
           role-to-assume: arn:aws:iam::123456789012:role/deploy
           aws-region: us-east-1
@@ -105,9 +105,9 @@ jobs:
   `pull_request*` event), backported 2026-07-20 to every supported major:
   floating tags refuse, an old SHA pin does not. `allow-unsafe-pr-checkout:
   true` is the opt-out never to write; `git fetch`, `gh pr checkout` and a
-  downloaded artifact escape the check. Public repositories also get a
-  default event policy on `pull_request_target` (enforced 2026-12-02): allow
-  it there or its runs are blocked. Untrusted code runs under
+  downloaded artifact escape the check. Affected public repositories
+  have blocked `pull_request_target` by default since 2026-12-02 unless an
+  event policy allows it. Untrusted code runs under
   `pull_request` with no secrets; `workflow_run` reads artifacts only.
 - **Event data inside `run:`.** A PR title, an issue body, a commit message
   or a branch name in `${{ github.event.* }}` interpolated into a shell line
@@ -143,9 +143,8 @@ blocking row; `reviewing-workflows` reads the rest.
 
 ## Sources
 
-docs.github.com (reusing workflows, workflow syntax, OIDC in AWS, secure
-use, `pull_request_target`, caching, lockfiles, limits), github.blog
-changelogs (2023-02-02 to 2026-10-28), the GitHub Security Lab, CISA,
-GHSA-mrrh-fwg8-r2c3 and Wiz on CVE-2025-30066, actionlint and zizmor docs;
-fetched 2026-10-29. The four-level Enterprise Server limit is from that
-version's reusing-workflows page (enterprise-server@3.17 to 3.20).
+docs.github.com (workflow syntax, reusing workflows, OIDC, secure use,
+`pull_request_target`, caching, lockfiles, limits), github.blog changelogs
+(2023-02-02 to 2026-12-02), Security Lab, CISA, GHSA-mrrh-fwg8-r2c3, Wiz,
+actionlint and zizmor docs; fetched 2026-12-14. The four-level GHES limit is
+from the enterprise-server@3.20 page.

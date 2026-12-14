@@ -1,6 +1,6 @@
 # Modules, resolution, and exports reference
 
-Fetched 2026-10-29 from typescriptlang.org's tsconfig reference pages and
+Fetched 2026-12-14 from typescriptlang.org's tsconfig reference pages and
 handbook, the TypeScript 5.0 release notes, the TypeScript 6.0 announcement
 post, and nodejs.org's packages documentation.
 
@@ -66,9 +66,10 @@ are always mutually exclusive; `"module-sync"` (an ES module with no
 top-level await) matches under both. The community `"types"` condition,
 documented in Node's separate community-conditions section, "should always
 be included first" so a type checker picks it up before a runtime-only
-condition. The finer detail of the dual CJS/ESM hazard (a package resolving
-to two different module instances) is deferred by Node's own docs to
-`nodejs/package-examples` and was not pulled into this fetch —
+condition. The packages page points to its "dual CommonJS/ES module
+packages" section for supporting both formats in one package (the hazard of
+a package resolving to two module instances); that section was not read
+here —
 https://nodejs.org/api/packages.html#conditional-exports.
 
 ## 5. paths is a type-checker fact, not a runtime one

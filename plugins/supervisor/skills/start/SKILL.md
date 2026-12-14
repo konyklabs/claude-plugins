@@ -16,8 +16,8 @@ checklist. This skill runs the three in one turn and stops exactly twice: once
 to ask what only the user knows, once to show the plan and take go, adjust or
 explore. Everything between the stops is written, not asked.
 
-It runs on the session model on purpose. The brief skill moves its interview
-to Sonnet because five separate round-trips on an expensive model are five
+It runs on the session model on purpose. The brief skill, typed as its own
+command, moves its interview to Sonnet because five separate round-trips on an expensive model are five
 re-reads of the context; one batched round is one. Triage and the cut must be
 on the session model anyway: they are the judgment the expensive tier is for.
 
@@ -146,10 +146,10 @@ applies.
 
 ## Sources
 
-Fetched 2026-10-29 (first 2026-09-05). `AskUserQuestion` reference: one to four questions per call, two to
-four options each, "Other" always available, unavailable inside subagents. Questions stay open until answered
-unless the user set `askUserQuestionTimeout`, which closes one and lets the session proceed on its own
-judgment. Skill frontmatter: `model:` applies to the invoking turn only, which is why brief runs on Sonnet and
-hands the next turn back; this skill stays on the session model so the triage and the cut are where they
+Fetched 2026-12-14 (first 2026-09-05). `AskUserQuestion` reference: one to four questions per call, two to
+four options each, an `Other` row for typed text, unavailable inside subagents. Questions stay open until answered
+unless the user set `askUserQuestionTimeout` (`60s`, `5m`, `10m`; default `never`), which closes one and lets the session proceed on its own
+judgment. Skill frontmatter: `model:` applies to the turn in which the user runs the skill with `/name`, which is why a typed `/supervisor:brief` runs on Sonnet and
+hands the next turn back (a skill Claude invokes keeps the session model); this skill stays on the session model so the triage and the cut are where they
 belong. The brief, triage and decompose skills in this plugin: the rubrics above are theirs, restated in one
 line each so this file loads without them.

@@ -111,6 +111,6 @@ answered rather than fixed.
 hashicorp/terraform-provider-aws `website/docs`: `index` (provider
 configuration), `guides/version-6-upgrade`, `guides/enhanced-region-support`,
 `r/iam_role`, `r/s3_bucket`, `r/security_group`, `d/region`; registry v1
-API for versions (6.71.0 latest on 2026-10-29); OpenTofu docs for the S3
+API for versions (6.75.0 latest on 2026-12-14); OpenTofu docs for the S3
 backend (`use_lockfile`, 1.10), dependency lock file (all-platform
-checksums, 1.12), settings. Fetched 2026-10-29 (first 2026-09-08; OpenTofu 1.13.2 current, 1.12.9 latest 1.12).
+checksums, 1.12), settings. Fetched 2026-12-14 (first 2026-09-08; OpenTofu 1.13.11 current, 1.12.13 latest 1.12).

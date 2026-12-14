@@ -1,6 +1,6 @@
 # tsconfig option and version reference
 
-Fetched 2026-10-29 from typescriptlang.org's tsconfig reference and
+Fetched 2026-12-14 from typescriptlang.org's tsconfig reference and
 handbook, the TypeScript blog's 5.7/5.8/5.9/6.0/7.0/7.1 announcement posts,
 the npm registry, and nodejs.org.
 
@@ -29,13 +29,14 @@ node`/`node10`/`classic`, `module amd|umd|systemjs|none`, `baseUrl`, and
 `false`; a file path on the command line next to a `tsconfig.json` is also
 an error unless `--ignoreConfig` is passed —
 https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/.
-TypeScript 7.1 is in beta (announced 2026-10-20; npm `beta` tag
-7.1.0-beta; release candidate planned about a month later) and is the first
-to ship an API (`typescript/sync`, `typescript/async`, `typescript/ast`,
-`typescript/fs`); the post gives no stability guarantee, and the API does
+TypeScript 7.1 is at release candidate (beta announced 2026-10-20; npm `rc`
+tag 7.1.1-rc, published 2026-12-04; the final release not out as of
+2026-12-14) and is the first to ship an API (`typescript/sync`, `typescript/async`, `typescript/ast`,
+`typescript/fs`); the posts give no stability guarantee, and the API does
 not load `tsconfig.json` or take `--project`; it also stabilizes `--target
 es2026` and `--lib es2026`, with no default changes —
-https://devblogs.microsoft.com/typescript/announcing-typescript-7-1-beta/.
+https://devblogs.microsoft.com/typescript/announcing-typescript-7-1-beta/,
+https://devblogs.microsoft.com/typescript/announcing-typescript-7-1-rc/.
 The native-compiler repo microsoft/typescript-go is archived (read-only
 since 2026-09-01), development having moved to microsoft/TypeScript —
 https://github.com/microsoft/typescript-go.
@@ -176,15 +177,14 @@ and file extensions are mandatory in `import` specifiers. The page's
 recommended config (TypeScript 5.8+) is `target: esnext`, `module:
 nodenext`, `rewriteRelativeImportExtensions`, `erasableSyntaxOnly` and
 `verbatimModuleSyntax`, with `noEmit` only when `*.ts` is run directly —
-https://nodejs.org/api/typescript.html. As of 2026-10-29, by the release
-schedule's dates: Node 26 entered Active LTS on 2026-10-28 (the dist index
-names it "Lithium"; the README's status column still said "Current" and
-gave it no codename), Node 24 "Krypton" went to Maintenance on 2026-10-20,
+https://nodejs.org/api/typescript.html. As of 2026-12-14, by the release
+schedule's dates: Node 26 entered Active LTS on 2026-10-28 (README table and
+dist index both name it "Lithium"), Node 24 "Krypton" went to Maintenance on 2026-10-20,
 Node 22 "Jod" is in Maintenance since 2025-10-21 — a rolling fact, so
 re-check it —
 https://raw.githubusercontent.com/nodejs/Release/main/README.md,
-https://nodejs.org/dist/index.json. `tsx` (npm latest 4.23.15, published
-2026-09-20) runs TypeScript/ESM through esbuild —
+https://nodejs.org/dist/index.json. `tsx` (npm latest 4.23.16, published
+2026-12-12) runs TypeScript/ESM through esbuild —
 https://registry.npmjs.org/tsx/latest; that it does not type-check is
 blog-only, unverified here (its README says only "The easiest way to run
 TypeScript in Node.js"). `ts-node` (npm latest 10.9.2, published
@@ -192,8 +192,8 @@ TypeScript in Node.js"). `ts-node` (npm latest 10.9.2, published
 `--transpileOnly` (default off) and `--typeCheck` (default on) and is for
 existing setups, not new ones — https://registry.npmjs.org/ts-node,
 https://github.com/TypeStrong/ts-node. `@types/node`'s major does track the
-Node major: its npm `latest` is 26.6.6 and majors 24 and 25 exist
-(registry, 2026-10-29) — https://registry.npmjs.org/@types/node.
+Node major: its npm `latest` is 26.6.12 and majors 24 and 25 exist
+(registry, 2026-12-14) — https://registry.npmjs.org/@types/node.
 
 ## 7. Traps, in the order they are found late
 

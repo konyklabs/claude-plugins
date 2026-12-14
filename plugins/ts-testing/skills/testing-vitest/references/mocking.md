@@ -1,8 +1,8 @@
 # Vitest mocking reference
 
-Fetched 2026-10-29 from the vitest.dev mocking guide, the modules and `vi`
+Fetched 2026-12-14 from the vitest.dev mocking guide, the modules and `vi`
 API pages in the vitest-dev/vitest repository, and the v4/v5 migration
-guides (docs at 5.0.x; the main branch is 5.1.0-beta.1).
+guides (docs on main, which carries 5.2 additions; npm current is 5.1.2).
 
 ## Contents
 
@@ -117,9 +117,15 @@ faked — vi.md.
   timer that keeps rescheduling itself.
 - `vi.setSystemTime()` moves the clock (`Date.now`, `performance.now`,
   `process.hrtime`) without firing any timers; without fake timers active
-  it only stubs `Date` and `Temporal.Now`. Since v5 `Temporal` is in the
-  default faked set, so `Temporal.Now` follows `useFakeTimers` too; keep it
-  native with `toNotFake: ["Temporal"]` — the v5 migration guide.
+  it only stubs `Date` and `Temporal.Now`; since 5.1 it also accepts a
+  `Temporal.Instant` or `Temporal.ZonedDateTime`. Since v5 `Temporal` is in
+  the default faked set, so `Temporal.Now` follows `useFakeTimers` too, but
+  only where `Temporal` exists on the global (Node 26 natively, or a global
+  polyfill); keep it native with `toNotFake: ["Temporal"]` — the v5
+  migration guide, https://raw.githubusercontent.com/vitest-dev/vitest/main/docs/config/faketimers.md.
+- Timer APIs imported from `node:timers` and `node:timers/promises` are not
+  faked unless `fakeTimers.fakeNodeBuiltins: true` (added 5.1.0, default
+  `false`) — faketimers.md.
 - `vi.waitFor(cb, { timeout, interval })` polls until `cb` stops throwing,
   and auto-advances fake timers while it polls — vi.md.
 

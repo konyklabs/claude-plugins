@@ -143,9 +143,12 @@ resource "aws_ecs_service" "app" {
 `deployment_minimum_healthy_percent` and `_maximum_percent` have no
 documented default in the provider; the community module uses 66 and 200.
 The circuit breaker works only with the rolling (`ECS`) deployment
-controller, which the provider's default `strategy = "ROLLING"` is; its
-threshold is 50% of the desired count clamped to 3 to 200 failed tasks, and
-the provider exposes only `enable` and `rollback`. Fargate Spot gives a
+controller and `deployment_configuration { strategy = "ROLLING" }`, the
+default (the provider now also offers `BLUE_GREEN`, `LINEAR` and `CANARY`);
+its default threshold is 50% of the desired count clamped to 3 to 200
+failed tasks, counting consecutive failures. The ECS API can now change
+both (`thresholdConfiguration`, `resetOnHealthyTask`), but the provider
+exposes only `enable` and `rollback`. Fargate Spot gives a
 two-minute SIGTERM warning; set `stopTimeout` (120 s at most) to match.
 `wait_for_steady_state = true` makes apply wait (20 minute timeout) and is
 worth it in CI so a failed rollout fails the apply.
@@ -189,4 +192,4 @@ CPU and memory, task definition parameters (awslogs options, secrets),
 task execution IAM role and `AmazonECSTaskExecutionRolePolicy`, deployment
 circuit breaker, Fargate capacity providers, VPC endpoints for Fargate,
 ECR VPC endpoints; terraform-aws-modules/terraform-aws-ecs README
-(`ignore_task_definition_changes`, defaults). All fetched 2026-10-29 (first 2026-09-08).
+(`ignore_task_definition_changes`, defaults). All fetched 2026-12-14 (first 2026-09-08).

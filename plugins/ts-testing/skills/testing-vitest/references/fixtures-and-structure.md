@@ -1,6 +1,6 @@
 # Vitest fixtures, tables, types, and CLI reference
 
-Fetched 2026-10-29 from the vitest.dev test-context and testing-types
+Fetched 2026-12-14 from the vitest.dev test-context and testing-types
 guides, the `test`/`expect` API pages in the vitest-dev/vitest repository,
 the 4.1 release post, and the CLI guide and its reporters/config pages.
 

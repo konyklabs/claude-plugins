@@ -44,7 +44,7 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/plan_summary.py" tfplan.json   # fails clos
   that reads it). Run `tofu validate` yourself to read it. Since provider
   6 these are deprecated arguments (`inline_policy`, inline `acl`,
   `versioning`) and the message names the replacement resource. Fix
-  them; they become errors in 7.
+  them; the provider docs slate them for removal in a future major version.
 - **trivy and checkov are noisy by design.** Their counts go in the evidence
   as counts. Act on the rows that match the checklist in `reviewing-tofu`
   (open ingress, public access block, same role for execution and task,
@@ -129,4 +129,4 @@ and `formatter/json.go` (issue shape, exit codes 0/1/2); trivy config and
 checkov CLI docs (JSON shapes verified by running 0.74.0 and 3.3.16); AWS
 ECS developer guide (Fargate CPU/memory table, `awsvpc` requirement, `ip`
 target type, `AmazonECSTaskExecutionRolePolicy` actions); AWS Lambda docs
-(SQS visibility timeout). All fetched 2026-10-29 (first 2026-09-08; trivy 0.76.1 and checkov 3.4.0 are current, their JSON shapes were not re-run).
+(SQS visibility timeout). All fetched 2026-12-14 (first 2026-09-08; trivy 0.77.0, checkov 3.4.15 and tflint 0.66.0 are current; the trivy and checkov JSON shapes were re-read in their source, the installed 0.74.0 and 3.3.16 were not upgraded or re-run).

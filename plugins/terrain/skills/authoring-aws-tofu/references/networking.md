@@ -148,4 +148,4 @@ discouraged, default egress removed), `r/vpc_security_group_ingress_rule`,
 `d/region`; AWS ECS developer guide: Application Load Balancer page
 (target type for `awsvpc`), connection draining and health check
 optimisation pages, interface VPC endpoints for Fargate; AWS ECR interface
-VPC endpoints page. Fetched 2026-10-29 (first 2026-09-08).
+VPC endpoints page. Fetched 2026-12-14 (first 2026-09-08).
