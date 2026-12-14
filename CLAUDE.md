@@ -14,7 +14,7 @@ them.
 
 ```
 bash scripts/validate.sh                                        # must end: all manifests and components valid
-python3 scripts/digests.py                                      # must end: digests: N fresh … with no stale, missing or malformed
+python3 scripts/digests.py --changed-from origin/main           # on a branch; the bare form (everything) before a release. Must end: digests: N fresh … with no blocking stale, missing or malformed
 bash scripts/audit-deps.sh                                      # must end: audit ok
 uv run --with pytest python -m pytest -q plugins scripts        # all green, paste the summary line
 uv run --python 3.9 --with pytest python -m pytest -q plugins scripts   # 3.9 is the floor the scripts promise
@@ -44,7 +44,7 @@ Paste the output in the commit or PR; never say "tests pass" without it.
 - **Skills**: third-person descriptions with the words a person would type;
   SKILL.md under 150 lines; references one level deep with a contents list;
   one home per fact; sources and fetch dates at the end (`fetched YYYY-MM-DD`,
-  checked by `scripts/digests.py`: older than 14 days is a red check; a
+  checked by `scripts/digests.py`: a missing or malformed marker is a red check on every pull request; a digest older than 60 days is a red check on a pull request that edits that file and on every release; a
   references file of the repository's own making carries `<!-- no external sources: why -->`);
   where the docs are silent, say so. Live argument-level docs come from Context7 (or the raw
   source the skill names); a reference carries patterns and traps, never

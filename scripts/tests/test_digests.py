@@ -1,4 +1,4 @@
-"""scripts/digests.py: the 14-day digest rule as a check."""
+"""scripts/digests.py: the digest rule as a check (60 days; stale blocks only changed files with --changed*)."""
 import importlib.util
 import json
 import subprocess
@@ -52,7 +52,7 @@ def test_fresh_stale_boundary_and_oldest_marker_wins(tmp_path):
     assert rows["nearmiss/SKILL.md"]["status"] == "malformed"  # a slash date next to the word is never a silent none
     # a SKILL.md that cites nothing is not a digest
     assert rows["edge/SKILL.md"]["status"] == "none"
-    p = _run(tmp_path)
+    p = _run(tmp_path, "--max-age", "14")
     assert p.returncode == 1 and "1 stale" not in p.stdout and "2 stale" in p.stdout and "refresh:" in p.stdout
 
 
@@ -66,7 +66,7 @@ def test_references_need_a_marker_unless_they_say_they_have_no_sources(tmp_path)
     assert rows["digest.md"]["status"] == "missing"
     assert rows["prose.md"]["status"] == "missing"  # the phrase in prose is not the opt-out comment
     assert rows["deep.md"]["status"] == "stale"      # a nested references file is not a way out
-    assert _run(tmp_path).returncode == 1
+    assert _run(tmp_path, "--max-age", "14").returncode == 1
 
 
 def test_a_skill_with_a_sources_section_must_carry_its_date(tmp_path):
@@ -91,14 +91,80 @@ def test_malformed_and_future_dates_fail(tmp_path):
     assert _run(tmp_path, "--today", "yesterday").returncode == 2
 
 
-def test_json_output_and_max_age_flag(tmp_path):
+def test_json_output_max_age_flag_and_blocking_field(tmp_path):
     old = (TODAY - timedelta(days=20)).isoformat()
     _skill(tmp_path, "p", "s", "# s\n", {"a.md": f"fetched {old}"})
-    p = _run(tmp_path, "--json")
+    p = _run(tmp_path, "--json")  # 20 days is fresh under the 60-day default
     out = json.loads(p.stdout)
-    assert p.returncode == 1 and out["ok"] is False and out["rows"][1]["status"] == "stale" and out["max_age_days"] == 14
-    p = _run(tmp_path, "--json", "--max-age", "30")
-    assert p.returncode == 0 and json.loads(p.stdout)["ok"] is True
+    assert p.returncode == 0 and out["max_age_days"] == 60 and out["rows"][1]["status"] == "fresh" and out["rows"][1]["blocking"] is False
+    p = _run(tmp_path, "--json", "--max-age", "10")
+    out = json.loads(p.stdout)
+    assert p.returncode == 1 and out["ok"] is False and out["rows"][1]["status"] == "stale" and out["rows"][1]["blocking"] is True
+
+
+def test_default_max_age_is_60():
+    assert digests.DEFAULT_MAX_AGE_DAYS == 60
+
+
+def _stale_and_changed(tmp_path):
+    old = (TODAY - timedelta(days=90)).isoformat()
+    _skill(tmp_path, "p", "s", "# s\n", {"a.md": f"fetched {old}", "b.md": f"fetched {old}"})
+    return "plugins/p/skills/s/references/a.md"
+
+
+def test_stale_unchanged_is_not_blocking_stale_changed_fails(tmp_path):
+    a = _stale_and_changed(tmp_path)
+    p = _run(tmp_path, "--changed", "unrelated.txt")
+    assert p.returncode == 0 and "stale (not blocking: file not changed)" in p.stdout and "2 stale (not blocking" in p.stdout
+    p = _run(tmp_path, "--changed", a, "--json")
+    out = json.loads(p.stdout)
+    assert p.returncode == 1 and out["ok"] is False
+    assert {r["file"]: r["blocking"] for r in out["rows"] if r["status"] == "stale"} == {a: True, a.replace("a.md", "b.md"): False}
+
+
+def test_missing_marker_in_unchanged_file_still_fails(tmp_path):
+    _skill(tmp_path, "p", "s", "# s\n", {"a.md": "no date here\n"})
+    p = _run(tmp_path, "--changed", "unrelated.txt")
+    assert p.returncode == 1 and "1 missing" in p.stdout
+    _skill(tmp_path, "p", "m", "# s\n", {"a.md": "fetched 2026-13-40"})
+    _skill(tmp_path, "p", "f", "# s\n", {"a.md": "fetched %s" % (TODAY + timedelta(days=5)).isoformat()})
+    out = json.loads(_run(tmp_path, "--changed", "unrelated.txt", "--json").stdout)
+    assert all(r["blocking"] for r in out["rows"] if r["status"] in ("missing", "malformed"))
+
+
+def test_default_mode_checks_everything(tmp_path):
+    _stale_and_changed(tmp_path)
+    p = _run(tmp_path)
+    assert p.returncode == 1 and "2 stale" in p.stdout and "not blocking" not in p.stdout
+
+
+def test_changed_wins_over_changed_from(tmp_path):
+    a = _stale_and_changed(tmp_path)
+    # --changed-from with a bad ref alone fails closed; --changed overrides it and is not affected
+    p = _run(tmp_path, "--changed-from", "no-such-ref", "--changed", "unrelated.txt")
+    assert p.returncode == 0 and "git" not in p.stderr
+    p = _run(tmp_path, "--changed-from", "no-such-ref", "--changed", a)
+    assert p.returncode == 1
+
+
+def test_bad_ref_fails_closed_with_a_message(tmp_path):
+    _stale_and_changed(tmp_path)
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    p = _run(tmp_path, "--changed-from", "no-such-ref")
+    assert p.returncode == 1 and "treating every file as changed" in p.stderr and "not blocking" not in p.stdout
+
+
+def test_changed_from_uses_git_diff(tmp_path):
+    a = _stale_and_changed(tmp_path)
+    g = lambda *x: subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t", *x], check=True, capture_output=True)
+    g("init", "-q", "-b", "main")
+    g("add", "-A")
+    g("commit", "-q", "-m", "base")
+    p = _run(tmp_path, "--changed-from", "main")
+    assert p.returncode == 0 and "2 stale (not blocking" in p.stdout
+    (tmp_path / a).write_text("fetched 2000-01-01\n")  # uncommitted edit counts as changed
+    p = _run(tmp_path, "--changed-from", "main")
+    assert p.returncode == 1 and "1 stale (not blocking" in p.stdout
 
 
 def test_the_repository_tree_parses_and_carries_a_marker_in_every_reference():

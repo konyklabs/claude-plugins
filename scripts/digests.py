@@ -4,18 +4,25 @@
 A skill that depends on external documentation keeps a dated digest: its
 `references/*.md`, and its SKILL.md when that cites docs itself, carry the
 words `fetched YYYY-MM-DD` next to their sources. The workspace rule says a
-digest older than 14 days is re-fetched, never trusted from memory. Nothing
-enforced that until 2026-09-29, when every digest in the repository but one
-was between 21 and 27 days old; this script is the enforcement, the way the
-arch drift check enforces the model.
+stale digest is re-fetched, never trusted from memory. Nothing enforced that
+until 2026-09-29; this script is the enforcement, the way the arch drift check
+enforces the model.
+
+The rule since 2026-12-14 (roadmap#193): a missing or malformed marker blocks
+every pull request (the author's own mistake, cheap to keep right); a digest
+older than 60 days blocks only the pull request that edits that file, and
+every release. With `--changed-from REF` (or `--changed FILE`) a stale file
+outside the changed set is reported but does not fail; with neither option
+every stale file fails (the release and local "check everything" mode).
 
 Usage:
     python3 scripts/digests.py [ROOT] [--max-age DAYS] [--today YYYY-MM-DD] [--json]
+                               [--changed-from REF] [--changed FILE ...]
 
 Exit codes:
-    0  every digest is fresh
-    1  a digest is stale, a references file carries no marker, or a date is
-       malformed or in the future
+    0  no blocking finding
+    1  a blocking digest is stale, a references file carries no marker, or a
+       date is malformed or in the future
     2  a bad argument (`--today` not a date)
 
 Rules this script keeps:
@@ -41,12 +48,16 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from datetime import date
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional, Set
 
-DEFAULT_MAX_AGE_DAYS = 14
+# 14 days until 2026-12-14: all 43 dated files went 46 days stale at once and every
+# pull request in the repository was red until a full re-read. 60 days, enforced
+# per edited file and at release, keeps the rule without freezing unrelated work.
+DEFAULT_MAX_AGE_DAYS = 60
 # "Fetched 2026-09-29", "fetched on 2026-09-29", "Fetched: 2026-09-29", and the prose
 # wrap "Fetched\n2026-09-08" all count; a date in any other shape next to the
 # word is a malformed marker, never a silent `none`
@@ -57,6 +68,7 @@ OPT_OUT_RE = re.compile(r"<!--\s*" + OPT_OUT + r"\b", re.I)  # the comment form 
 SOURCES_RE = re.compile(r"^#{2,3}\s*Sources\b", re.M)
 FUTURE_TOLERANCE_DAYS = 1
 FAILING = ("stale", "missing", "malformed")
+NOT_BLOCKING = "stale (not blocking: file not changed)"
 
 
 def judge(path: Path, root: Path, today: date, max_age: int) -> Dict[str, Any]:
@@ -110,12 +122,34 @@ def judge(path: Path, root: Path, today: date, max_age: int) -> Dict[str, Any]:
     return row
 
 
-def scan(root: Path, today: date, max_age: int) -> List[Dict[str, Any]]:
+def scan(root: Path, today: date, max_age: int, changed: Optional[Set[str]] = None) -> List[Dict[str, Any]]:
+    """`changed` None = check everything; a set = a stale file outside it does not block."""
     rows: List[Dict[str, Any]] = []
     for skill_md in sorted(root.glob("plugins/*/skills/*/SKILL.md")):
         files = [skill_md] + sorted((skill_md.parent / "references").rglob("*.md"))
         rows.extend(judge(f, root, today, max_age) for f in files)
+    for r in rows:
+        r["blocking"] = r["status"] in FAILING
+        if r["status"] == "stale" and changed is not None and r["file"] not in changed:
+            r["blocking"] = False
+            r["note"] = NOT_BLOCKING
     return rows
+
+
+def changed_from(root: Path, ref: str) -> Optional[Set[str]]:
+    """Files changed since REF (merge-base diff) plus uncommitted ones; None = git failed."""
+    out: Set[str] = set()
+    for args in (["diff", "--name-only", "--relative", f"{ref}...HEAD"], ["diff", "--name-only", "--relative", "HEAD"]):
+        try:
+            p = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=False)
+        except OSError as e:
+            print(f"digests: git failed ({e.__class__.__name__}); treating every file as changed", file=sys.stderr)
+            return None
+        if p.returncode != 0:
+            print(f"digests: `git {' '.join(args)}` failed ({p.stderr.strip()}); treating every file as changed", file=sys.stderr)
+            return None
+        out.update(line.strip() for line in p.stdout.splitlines() if line.strip())
+    return out
 
 
 def render(rows: List[Dict[str, Any]], max_age: int) -> str:
@@ -123,9 +157,13 @@ def render(rows: List[Dict[str, Any]], max_age: int) -> str:
     for r in rows:
         age = "" if r["age"] is None else str(r["age"])
         lines.append(f"{r['status']:<10}{r['fetched'] or '-':<12}{age:>4}  {r['file']}" + (f"  ({r['note']})" if r["note"] and r["status"] != "fresh" else ""))
-    counts = {s: sum(1 for r in rows if r["status"] == s) for s in ("fresh", "stale", "missing", "malformed", "none")}
-    lines.append("digests: " + ", ".join(f"{n} {s}" for s, n in counts.items() if n) + f" (max age {max_age} days)")
-    if any(r["status"] in FAILING for r in rows):
+    counts = {s: sum(1 for r in rows if r["status"] == s and r["blocking"] == (s in FAILING)) for s in ("fresh", "stale", "missing", "malformed", "none")}
+    parts = [f"{n} {s}" for s, n in counts.items() if n]
+    nb = sum(1 for r in rows if r["status"] == "stale" and not r["blocking"])
+    if nb:
+        parts.append(f"{nb} stale (not blocking: file not changed)")
+    lines.append("digests: " + ", ".join(parts) + f" (max age {max_age} days)")
+    if any(r["blocking"] for r in rows):
         lines.append("refresh: re-read each stale file's cited pages (Context7 when present, else the raw source), apply what changed, then write `fetched <today>` — see README, Development.")
     return "\n".join(lines)
 
@@ -136,6 +174,8 @@ def main(argv: List[str]) -> int:
     ap.add_argument("--max-age", type=int, default=DEFAULT_MAX_AGE_DAYS, metavar="DAYS")
     ap.add_argument("--today", default=None, metavar="YYYY-MM-DD")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--changed-from", default=None, metavar="REF", help="a stale file blocks only if changed since REF (git diff REF...HEAD plus uncommitted)")
+    ap.add_argument("--changed", action="append", default=None, metavar="FILE", help="the changed set, directly (repeatable); wins over --changed-from")
     a = ap.parse_args(argv)
     root = Path(a.root).resolve()
     try:
@@ -143,8 +183,13 @@ def main(argv: List[str]) -> int:
     except ValueError:
         print(f"digests: --today must be YYYY-MM-DD, got {a.today!r}", file=sys.stderr)
         return 2
-    rows = scan(root, today, a.max_age)
-    failed = any(r["status"] in FAILING for r in rows)
+    changed: Optional[Set[str]] = None
+    if a.changed is not None:
+        changed = {Path(c).as_posix() for c in a.changed}
+    elif a.changed_from:
+        changed = changed_from(root, a.changed_from)
+    rows = scan(root, today, a.max_age, changed)
+    failed = any(r["blocking"] for r in rows)
     if a.json:
         print(json.dumps({"today": today.isoformat(), "max_age_days": a.max_age, "ok": not failed, "rows": rows}, indent=1))
     else:

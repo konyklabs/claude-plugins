@@ -25,15 +25,27 @@ jobs:
         run: bash scripts/audit-deps.sh
 
   digests:
-    # the 14-day rule for skill digests (workspace CLAUDE.md, skills strategy):
-    # a references file without a `fetched YYYY-MM-DD` marker, or one older
-    # than 14 days, is a red check until someone re-reads its sources
+    # the digest rule for skill digests (workspace CLAUDE.md, skills strategy):
+    # a references file without a `fetched YYYY-MM-DD` marker is a red check on
+    # every pull request; one older than 60 days is red on the pull request that
+    # edits that file, and on release-please pull requests and pushes (everything)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
       - name: Skill digests fresh
-        run: python3 scripts/digests.py
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [ "$EVENT" = "pull_request" ] && [[ "$HEAD_REF" != release-please--* ]]; then
+            python3 scripts/digests.py --changed-from "origin/${BASE_REF}"
+          else
+            python3 scripts/digests.py
+          fi
 
   hooks:
     runs-on: ubuntu-latest
