@@ -43,14 +43,15 @@ PLUGIN_ROOT = HERE.parent
 
 DEFAULTS: Dict[str, Any] = {
     # Substrings that mark a model as the expensive tier. Matched against both
-    # full ids ("claude-fable-5-1") and Agent-tool aliases ("fable").
+    # full ids ("claude-fable-5-2") and Agent-tool aliases ("fable").
     "expensive_models": ["fable", "mythos"],
     # The model a spawn gets when it names none. Sonnet is the cheapest model
     # that implements from a spec reliably; Haiku is for the scout agent only.
     "worker_model": "sonnet",
     # Rewrite model-less spawns even when the session itself runs on a cheap
     # model. True because "inherit" on an Opus conductor is still 2x Sonnet
-    # (Opus 5.5 at $4/$20 against Sonnet 5 at $2/$10; it was 2.5x on Opus 5).
+    # (Opus 5.5 at $4/$20 against Sonnet 5.5 at $2/$10, list prices checked
+    # 2026-12-14; it was 2.5x on Opus 5).
     "always_pin_workers": True,
     # Route a bare "general-purpose" spawn to supervisor:worker instead of only
     # pinning its model. The Agent tool has no effort field to rewrite, so a
@@ -61,8 +62,9 @@ DEFAULTS: Dict[str, Any] = {
     "route_general_purpose": True,
     # Expensive-tier spend, in USD at API list price, after which tool calls
     # are denied until the session changes model or raises the budget. 15 USD
-    # is roughly 250k Fable output tokens: a full design session, not a full
-    # implementation loop, which is the point.
+    # is roughly 375k Fable 5.2 output tokens at $40/M (300k at Fable 5.1's
+    # $50/M), less once input and cache reads are counted: a full design
+    # session, not a full implementation loop, which is the point.
     "budget_usd": 15.0,
     # Named budgets so a task picks a size, not a number. USD at API list price.
     "budget_profiles": {"small": 5.0, "medium": 25.0, "large": 100.0},
@@ -511,6 +513,26 @@ class Pricing:
                 best = key
         return best or None
 
+    def inherited(self, model: Optional[str]) -> Optional[str]:
+        """The row a model id borrows when it reaches it only by prefix, or
+        None. claude-fable-5-3 has no row and lands on claude-fable-5, a
+        different version whose rates may be wrong in either direction, so the
+        readout names the row it was priced as. An exact row, an alias, and a
+        row plus a release date (claude-opus-5-5-20260927) are that row and
+        return None; so does an id with no row at all, which is "unpriced"."""
+        key = self.resolve(model)
+        if not key or not model:
+            return None
+        rest = self.aliases.get(model, model)[len(key):]
+        # A dated snapshot is eight digits after a hyphen, the shape every
+        # first-party id with a date has carried; "-latest" and a bracketed
+        # context-window tag ("[1m]") name the same row too. Anything else
+        # after the row ("-3", "-1-preview") is a version the table does not
+        # know.
+        if not rest or re.fullmatch(r"(-\d{8}|-latest)?(\[[0-9a-z]+\])?", rest):
+            return None
+        return key
+
     def fallback_key(self) -> str:
         """The dearest entry: an unknown model is priced as if it were Fable,
         so a gap in the table can only close the gate early, never leave it
@@ -525,15 +547,35 @@ class Pricing:
         """The model family of a priced key: "opus" for claude-opus-5 and
         claude-opus-5-5 alike. Usage limits are announced per family ("You've
         reached your Fable 5 limit"), and an alias moves between versions
-        ("opus" became Opus 5.5 on 2026-09-27), so a quota hit recorded under
-        one version must deny spawns onto every version of that family."""
+        ("opus" became Opus 5.5 on 2026-09-27; the table's "fable", "sonnet"
+        and "haiku" moved to Fable 5.2, Sonnet 5.5 and Haiku 5.5 on
+        2026-12-14), so a quota hit recorded under one version must deny
+        spawns onto every version of that family."""
         key, _ = self.priced_key(model)
         m = re.match(r"claude-([a-z]+)", key)
         return m.group(1) if m else key
 
+    def rates(self, key: str, usage: Dict[str, Any]) -> Dict[str, float]:
+        """The rates one request is priced at. A row with
+        short_prompt_max_tokens has two tiers chosen per request by its prompt
+        length, which counts input, cache reads and both cache-write tiers;
+        the top level is the dearer tier, so anything but a usage record that
+        proves a short prompt pays the higher rate."""
+        row = self.models[key]
+        short = row.get("short_prompt")
+        limit = row.get("short_prompt_max_tokens")
+        # A record without input_tokens proves nothing about its prompt, so it
+        # pays the dearer tier rather than counting as an empty prompt.
+        if isinstance(short, dict) and isinstance(limit, (int, float)) and usage.get("input_tokens") is not None:
+            w5, w1h = split_cache_writes(usage)
+            prompt = int(usage.get("input_tokens") or 0) + int(usage.get("cache_read_input_tokens") or 0) + w5 + w1h
+            if prompt <= limit:
+                return short
+        return row
+
     def cost_usd(self, model: Optional[str], usage: Dict[str, Any]) -> float:
         key, _ = self.priced_key(model)
-        p = self.models[key]
+        p = self.rates(key, usage)
         w5, w1h = split_cache_writes(usage)
         per_m = (
             usage.get("input_tokens", 0) * p["input"]
@@ -543,6 +585,12 @@ class Pricing:
             + usage.get("cache_read_input_tokens", 0) * p["cache_read"]
         )
         return per_m / 1_000_000
+
+
+def inherited_text(inherited: Dict[str, str]) -> str:
+    """"claude-fable-5-3 as claude-fable-5, ...": each model priced by a row
+    it reached only by prefix, and the row."""
+    return ", ".join(f"{m} as {k}" for m, k in sorted(inherited.items()))
 
 
 def split_cache_writes(usage: Dict[str, Any]) -> Tuple[int, int]:
@@ -675,6 +723,7 @@ class Ledger:
             "report_blocks": {},
             "pending_tool_uses": {},
             "unpriced_models": [],
+            "inherited_models": {},  # model id -> the row it was priced as by prefix (Pricing.inherited)
             "start_model": None,
             "armed": False,  # this session was armed by /supervisor:start, :on or :explore
             "armed_mode": "enforce",  # the mode armed_mode carries, "enforce" or "explore"
@@ -794,6 +843,9 @@ class Ledger:
             _, known = self.pricing.priced_key(model)
             if not known and model not in self.state["unpriced_models"]:
                 self.state["unpriced_models"].append(model)
+            row = self.pricing.inherited(model)
+            if row:
+                self.state["inherited_models"][model] = row
             t = self.state["models"].setdefault(model, dict(EMPTY_TOTALS))
             w5, w1h = split_cache_writes(usage)
             t["messages"] += 1
@@ -946,6 +998,8 @@ class Ledger:
             line += f" · dead workers: {dead}"
         if self.state["unpriced_models"]:
             line += " · unpriced (charged at the top rate): " + ", ".join(self.state["unpriced_models"])
+        if self.state.get("inherited_models"):
+            line += " · not in pricing.json, priced by prefix: " + inherited_text(self.state["inherited_models"])
         if cfg.get("_ignored"):
             line += f" · {len(cfg['_ignored'])} config value(s) ignored, see /supervisor:budget"
         return line
@@ -963,6 +1017,8 @@ class Ledger:
         lines.append(f"Session model: {self.main_model() or 'unknown'}  ·  effort: {self.state.get('main_effort') or 'unknown'}")
         if self.state["unpriced_models"]:
             lines.append("Models missing from pricing.json, charged at the top rate: " + ", ".join(self.state["unpriced_models"]))
+        if self.state.get("inherited_models"):
+            lines.append("Models missing from pricing.json, priced as another version's row (add a row for each): " + inherited_text(self.state["inherited_models"]))
         for note in cfg.get("_ignored", []):
             lines.append(f"Config ignored: {note}")
         lines += ["", "| model | messages | input | output | cache write 5m | cache write 1h | cache read | USD |", "|---|---:|---:|---:|---:|---:|---:|---:|"]
@@ -2694,6 +2750,8 @@ def cmd_statusline(cfg: Dict[str, Any]) -> int:
         n = len([x for x in led.state["spawns"] if not x["action"].startswith("deny")])
         if n:
             parts.append(f"spawns {n}")
+        if led.state.get("inherited_models"):
+            parts.append("priced by prefix: " + inherited_text(led.state["inherited_models"]))
     else:
         mode = None
     workers = worker_spend((data.get("workspace") or {}).get("current_dir") or data.get("cwd") or os.getcwd())
