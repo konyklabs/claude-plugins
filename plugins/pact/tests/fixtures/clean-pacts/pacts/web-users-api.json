@@ -1,0 +1,48 @@
+{
+  "consumer": { "name": "web" },
+  "provider": { "name": "users-api" },
+  "interactions": [
+    {
+      "description": "a request for user 123, which is a long description that carries spaces and is never a key",
+      "providerStates": [{ "name": "the user exists", "params": { "id": 123 } }],
+      "request": {
+        "method": "GET",
+        "path": "/users/123",
+        "headers": { "Accept": ["application/json"], "Authorization": ["Bearer test-token"] }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "content": { "id": 123, "name": "Alice", "ref": "3f2b8c1e-9d4a-4e7b-8c2f-1a2b3c4d5e6f", "tags": [{ "seenAt": "2026-12-14T10:00:00Z" }] },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "matchingRules": {
+          "body": {
+            "$.id": { "combine": "AND", "matchers": [{ "match": "integer" }] },
+            "$.name": { "combine": "AND", "matchers": [{ "match": "type" }] },
+            "$['ref']": { "combine": "AND", "matchers": [{ "match": "regex", "regex": "^[0-9a-f-]{36}$" }] },
+            "$.tags[*].seenAt": { "combine": "AND", "matchers": [{ "match": "datetime", "format": "yyyy-MM-dd'T'HH:mm:ssX" }] }
+          }
+        }
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a request for a missing user",
+      "providerStates": [{ "name": "the user does not exist", "params": { "id": 999 } }],
+      "request": { "method": "GET", "path": "/users/999" },
+      "response": { "status": 404 },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a user created event",
+      "providerStates": [{ "name": "a user is created" }],
+      "contents": { "content": { "id": 1, "name": "Alice" }, "contentType": "application/json", "encoded": false },
+      "matchingRules": { "body": { "$.id": { "combine": "AND", "matchers": [{ "match": "integer" }] } } },
+      "metadata": { "topic": "users.created" },
+      "type": "Asynchronous/Messages"
+    }
+  ],
+  "metadata": { "pactSpecification": { "version": "4.0" } }
+}

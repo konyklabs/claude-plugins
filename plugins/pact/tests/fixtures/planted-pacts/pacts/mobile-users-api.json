@@ -1,0 +1,17 @@
+{
+  "consumer": { "name": "mobile" },
+  "provider": { "name": "users-api" },
+  "interactions": [
+    {
+      "description": "a request for the user list",
+      "providerStates": [{ "name": "two users exist" }],
+      "request": { "method": "GET", "path": "/users" },
+      "response": {
+        "status": 200,
+        "body": { "content": [{ "id": 1, "name": "Alice" }], "contentType": "application/json", "encoded": false },
+        "matchingRules": { "body": { "$": { "combine": "AND", "matchers": [{ "match": "type", "min": 1 }] } } }
+      },
+      "type": "Synchronous/HTTP"
+    }
+  ]
+}

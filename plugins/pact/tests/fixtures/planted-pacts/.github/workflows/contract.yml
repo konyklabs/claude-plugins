@@ -1,0 +1,22 @@
+name: contract
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  consumer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@0123456789abcdef0123456789abcdef01234567 # v4
+      - name: Publish pacts
+        run: pact-broker-cli publish ./pacts --consumer-app-version ${{ github.sha }}
+  deploy:
+    needs: consumer
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # can-i-deploy would go here; a comment is not a step
+      - name: Deploy
+        run: ./scripts/deploy.sh
