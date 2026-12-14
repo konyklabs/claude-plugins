@@ -5,7 +5,7 @@ description: Testing TypeScript projects with Vitest — the config that shares 
 
 # Vitest for TypeScript projects
 
-Vitest 5 is current (5.0.5 on 2026-10-15, 5.1 in beta; Node 22.12+, Vite 6.4+). A
+Vitest 5 is current (5.1.2 on 2026-11-25, 5.2 in beta; Node 22.12+, Vite 6.4+). A
 suite written from memory of Vitest 2 or 3 fails on three things first:
 the `workspace` file is gone, mocks are cleared between tests by default,
 and an `expect(...).resolves` you forgot to `await` is now a failing test.
@@ -86,10 +86,12 @@ import { register } from "./register.js";   // sees the mocked mailer
   `mockRestore` also puts the original back for spies. `clearMocks` is on by
   default since 5 and can strip history from a mock a concurrent test holds.
 - Fake timers: `vi.useFakeTimers()` in `beforeEach`, `vi.useRealTimers()` in
-  `afterEach`, always. Since 5 they fake `Temporal` too (`toNotFake` opts
-  out). `advanceTimersByTime(ms)` runs what is due; `runAllTimersAsync()`
-  drains async callbacks too (10,000-iteration cap); `vi.setSystemTime`
-  moves the clock without firing; `vi.waitFor` advances them while polling.
+  `afterEach`, always. Since 5 they fake `Temporal` too where the runtime
+  has it (`toNotFake` opts out); `node:timers` imports stay real unless
+  `fakeTimers.fakeNodeBuiltins` (5.1). `advanceTimersByTime(ms)` runs what
+  is due; `runAllTimersAsync()` drains async callbacks too (10,000-iteration
+  cap); `vi.setSystemTime` moves the clock without firing; `vi.waitFor`
+  advances them while polling.
 
 ## 4. Fixtures, tables, types
 
@@ -144,6 +146,5 @@ vitest run --changed origin/main                           # what a PR touched
 vitest.dev guide (getting started, mocking, test context, testing types,
 coverage, CLI, reporters), the `docs/config/` pages in the vitest-dev/vitest
 repository, the migration guides for 4 and 5, the release posts for 4.0,
-4.1 and 5.0, and the npm registry (5.0.5); fetched 2026-10-29. Left out as
-unconfirmed: the exact `coverage.thresholds` shape, `--bail` count
-semantics, `esbuild` target and decorator interplay. Quotes: `references/`.
+4.1 and 5.0, the 5.1 release notes, and the npm registry (5.1.2); fetched
+2026-12-14. Not confirmed: `esbuild` target and decorators. Quotes: `references/`.

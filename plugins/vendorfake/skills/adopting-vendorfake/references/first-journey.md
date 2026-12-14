@@ -1,6 +1,6 @@
 # The first journey
 
-Fetched 2026-10-29 (first 2026-10-29) from the vendorfake repository at tag v0.8.0 (0145227): docs/reference/control-plane.md, docs/concepts/unit.md, docs/concepts/chaos.md (Sharing one unit across tests), docs/start/quickstart.md, examples/pytest-consumer/test_clover.py.
+Fetched 2026-12-14 (first 2026-10-29) from the vendorfake repository at tag v0.11.0 (b1a3d8e): docs/reference/control-plane.md, docs/concepts/unit.md, docs/concepts/chaos.md (Sharing one unit across tests), docs/start/quickstart.md, examples/pytest-consumer/test_clover.py.
 
 ## Contents
 
@@ -22,11 +22,11 @@ Fetched 2026-10-29 (first 2026-10-29) from the vendorfake repository at tag v0.8
 | 5. Read the request log | `GET /__unit/requests` | the service called exactly what the test thinks it called |
 
 The operation ids are what `vendorfake routes --vendor clover --json` prints at
-0.8.0 (checked 2026-10-29); write no name that is not in that output.
+0.11.0 (checked 2026-12-14); write no name that is not in that output.
 
 The authorize flow as vendorfake's own example drives it, in process
 (examples/pytest-consumer/test_clover.py:26-38,
-https://github.com/konyklabs/vendorfake/blob/v0.8.0/examples/pytest-consumer/test_clover.py#L26-L38):
+https://github.com/konyklabs/vendorfake/blob/v0.11.0/examples/pytest-consumer/test_clover.py#L26-L38):
 
 ```python
     authorize = client.get("/oauth/v2/authorize", params={"client_id": seed.client_id})
@@ -44,7 +44,7 @@ https://github.com/konyklabs/vendorfake/blob/v0.8.0/examples/pytest-consumer/tes
     assert set(granted) == {"access_token", "access_token_expiration", "refresh_token", "refresh_token_expiration"}
 ```
 
-Measured 2026-10-29 against 0.8.0 with `VENDORFAKE_VENDOR_REDIRECT_URI` pinned:
+Measured 2026-12-14 against 0.11.0 with `VENDORFAKE_VENDOR_REDIRECT_URI` pinned:
 the authorize call carrying the pinned `redirect_uri` answered 302 with a
 `Location` on that callback and the query keys `client_id`, `code`,
 `merchant_id`, `state`; the token reply had the four keys above, its
@@ -60,7 +60,7 @@ log records 4xx answers too).
   does not, the test is not talking to the fake.
 - **A code the vendor never issued** (`code=never-issued` on the callback): the
   consumer's token exchange is refused (the fake answered 401 to
-  `POST /oauth/v2/token` with an unknown code, measured 2026-10-29) and the
+  `POST /oauth/v2/token` with an unknown code, measured 2026-12-14) and the
   callback's `Location` is the consumer's failure path, not its success path.
 
 A journey that cannot be made to fail for a stated reason proves nothing.
@@ -68,7 +68,7 @@ A journey that cannot be made to fail for a stated reason proves nothing.
 ## 3. The oracle
 
 The control-plane rows, control-plane.md
-(https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/reference/control-plane.md):
+(https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/reference/control-plane.md):
 
 | Method | Path | Summary |
 | --- | --- | --- |
@@ -84,28 +84,28 @@ unit.md on the request log: "`GET /__unit/requests` (filters: `operation_id`,
 this unit, matched or not, 2xx or 4xx." and "It records no bodies and no
 headers, control-plane calls never appear in it, and `reset()` clears it with
 the state store." —
-https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/concepts/unit.md#the-request-log-what-was-called
+https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/concepts/unit.md#the-request-log-what-was-called
 
 unit.md on the journal: "only a *committed* mutation appears: a read, a 4xx and
 a call that matched no route leave no trace here at all." —
-https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/concepts/unit.md#the-journal-what-changed
+https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/concepts/unit.md#the-journal-what-changed
 
 unit.md on a wrong path: "A path this unit does not serve answers the vendor's
 own 404 on the wire, on every binding, with a `Vendorfake-Near-Miss` header
 naming the closest routes." —
-https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/concepts/unit.md#unmatched-requests
+https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/concepts/unit.md#unmatched-requests
 
 chaos.md on reset: "`POST /__unit/state/reset` — `driver.reset()` — re-hydrates
 the store from the seed document with no restart, putting the seeded
 single-use token back, and clears the request log and the journal with it.
 Armed chaos rules are the one thing it leaves in place." and "**A virtual clock
 is not rewound.**" —
-https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/concepts/chaos.md#sharing-one-unit-across-tests
+https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/concepts/chaos.md#sharing-one-unit-across-tests
 
 Address the unit from `GET /__unit/manifest` in a script, never from memory:
 quickstart.md's rule for ids is "read it from the response", not "this literal
 string" —
-https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/start/quickstart.md
+https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/start/quickstart.md
 
 ## 4. Per-test hygiene
 
@@ -122,7 +122,7 @@ https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/start/quickstart.md
 - One networked unit per concurrent run, bindings.md: "Two test runs driving one
   fake at the same time reset and fault each other, so concurrent runs each need
   their own process" —
-  https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/start/bindings.md#a-control-plane-on-its-own-port
+  https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/start/bindings.md#a-control-plane-on-its-own-port
 
 ## 5. Consumer-side things the fake cannot supply
 
@@ -140,12 +140,12 @@ https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/start/quickstart.md
 
 ## 6. Sources
 
-- https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/reference/control-plane.md
-- https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/concepts/unit.md
-- https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/concepts/chaos.md
-- https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/start/quickstart.md
-- https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/start/bindings.md
-- https://github.com/konyklabs/vendorfake/blob/v0.8.0/examples/pytest-consumer/test_clover.py
+- https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/reference/control-plane.md
+- https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/concepts/unit.md
+- https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/concepts/chaos.md
+- https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/start/quickstart.md
+- https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/start/bindings.md
+- https://github.com/konyklabs/vendorfake/blob/v0.11.0/examples/pytest-consumer/test_clover.py
 
 The docs give no end-to-end journey for a consumer behind compose; the steps
-and red runs here are this repository's, built on the quoted pages. Fetched 2026-10-29.
+and red runs here are this repository's, built on the quoted pages. Fetched 2026-12-14.

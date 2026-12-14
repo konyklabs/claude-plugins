@@ -165,4 +165,4 @@ hashicorp/terraform-provider-aws docs `d/iam_policy_document`
 `r/iam_role_policy_attachments_exclusive`, `r/iam_openid_connect_provider`;
 GitHub docs "Configuring OpenID Connect in Amazon Web Services" and the OIDC
 reference "Immutable subject claims" (claims, ID-pinned subject form, which
-repositories emit it). Fetched 2026-10-29 (first 2026-09-08).
+repositories emit it). Fetched 2026-12-14 (first 2026-09-08).

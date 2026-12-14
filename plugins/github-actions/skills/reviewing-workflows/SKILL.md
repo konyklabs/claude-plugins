@@ -135,5 +135,5 @@ Built from the same pages as `authoring-workflows` (docs.github.com on
 workflows, caching, limits; the GitHub Security Lab on pwn requests;
 CISA and Wiz on CVE-2025-30066; the checkout v7 README; the CodeQL
 query help on cache poisoning) and the zizmor audit catalogue for what a tool already
-reports; fetched 2026-10-29. The planted-defect fixture the tests use is
+reports; fetched 2026-12-14. The planted-defect fixture the tests use is
 `../../tests/fixtures/planted-workflows/` with its answer key.

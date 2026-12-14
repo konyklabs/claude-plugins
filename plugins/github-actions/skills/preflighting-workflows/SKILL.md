@@ -83,5 +83,5 @@ actionlint usage docs (`-format`, exit codes 0 clean / 1 findings / 2 bad option
 docs (offline audits, personas, audit catalogue as summarised there), and
 the docs.github.com pages the structural rules encode (security
 hardening, `pull_request_target`, permissions, reusing workflows, limits);
-fetched 2026-10-29. The rule set was calibrated on the planted fixture in
+fetched 2026-12-14. The rule set was calibrated on the planted fixture in
 `../../tests/fixtures/planted-workflows/` with its answer key.

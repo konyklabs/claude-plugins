@@ -1,6 +1,6 @@
 # Reusable workflows
 
-Fetched 2026-10-29 from https://docs.github.com/en/actions/using-workflows/reusing-workflows, https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows, https://github.com/orgs/community/discussions/8488, https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow, https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax.
+Fetched 2026-12-14 from https://docs.github.com/en/actions/using-workflows/reusing-workflows, https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows, https://github.com/orgs/community/discussions/8488, https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow, https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax.
 
 Contents: `workflow_call` inputs/outputs/secrets · `secrets: inherit` scope ·
 `uses:` ref forms · nesting limits · permissions down the chain · one-hop
@@ -74,8 +74,11 @@ each secret explicitly instead.
 
 ## `uses:` ref forms
 
-Two shapes: same-repo (`./.github/workflows/x.yml`, no `@ref`) and
-cross-repo (`{owner}/{repo}/.github/workflows/x.yml@{ref}`). `@ref` accepts
+Two shapes: same-repo (`$/.github/workflows/x.yml`, the page's recommended
+form, github.com only; or `./.github/workflows/x.yml`; neither takes an
+`@ref`) and cross-repo (`{owner}/{repo}/.github/workflows/x.yml@{ref}`). The
+preflight's `uses-unpinned` rule does not yet exempt `$/` (it exempts `./`), so
+it reports a `$/` call as blocking; prefer `./` until the rule learns it. `@ref` accepts
 a SHA, a tag, or a branch name; the docs call a SHA the safest option, and when a tag and
 a branch share the same name the tag wins — https://docs.github.com/en/actions/using-workflows/reusing-workflows.
 `refs/heads/` and `refs/tags/` prefixes are not allowed, and contexts or
@@ -165,9 +168,8 @@ on the default branch for the trigger and the Run workflow button to appear,
 and the actor needs write access
 (https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow).
 Inputs passed to a reusable workflow with `jobs.<job>.with` are read through
-the `inputs` context, not as environment variables. The manual-run page does
-not cover `choice` options or defaults; re-check the syntax reference before
-writing those from memory.
+the `inputs` context, not as environment variables. `options` is valid only on a `choice` input, and a `choice` `default` must be
+one of its `options`.
 
 ## Traps
 
@@ -180,5 +182,4 @@ writing those from memory.
 ## Sources
 
 URLs are listed in the Fetched line above and inline per section; the
-`workflow_dispatch` `choice` options and defaults are the one item not
-re-verified this pass. Fetched 2026-10-29.
+`workflow_dispatch` `choice` options and defaults were re-read this pass. Fetched 2026-12-14.

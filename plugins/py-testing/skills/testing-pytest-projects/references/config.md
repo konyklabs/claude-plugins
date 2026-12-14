@@ -1,6 +1,6 @@
 # pytest configuration reference
 
-Fetched 2026-10-29 (first 2026-09-02) from docs.pytest.org (stable, pytest 9.2.0), pytest-xdist docs, and PyPI.
+Fetched 2026-12-14 (first 2026-09-02) from docs.pytest.org (stable, pytest 9.2.0), pytest-xdist docs, and PyPI.
 
 ## Contents
 
@@ -96,7 +96,7 @@ fixture functions.
 
 https://pytest-xdist.readthedocs.io/en/stable/how-to.html
 
-- `pip install pytest-xdist`; `pytest -n auto` (one worker per available CPU).
+- `pip install pytest-xdist`; `pytest -n auto` (one worker per physical CPU core; `-n logical` counts logical cores).
 - "each worker process will perform its own collection and execute a subset
   of all tests ... tests in different processes requesting a high-level scoped
   fixture (for example session) will execute the fixture code more than

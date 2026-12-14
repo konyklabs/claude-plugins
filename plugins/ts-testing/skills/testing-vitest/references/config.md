@@ -1,6 +1,6 @@
 # Vitest configuration reference
 
-Fetched 2026-10-29 from vitest.dev, the vitest-dev/vitest repository's
+Fetched 2026-12-14 from vitest.dev, the vitest-dev/vitest repository's
 `docs/config/` pages, the v4 and v5 migration guides, the 4.0/4.1/5.0
 release posts, and the npm registry.
 
@@ -20,8 +20,8 @@ release posts, and the npm registry.
 
 v5.0.0 shipped 2026-09-03, needs Node ≥22.12.0 and Vite ≥6.4.0 (`vite` is
 now a required peer dependency, not a direct one); npm's current release is
-5.0.5 — https://vitest.dev/blog/vitest-5.html,
-https://registry.npmjs.org/vitest. v3→v4 (2025-10-22) removed the
+5.1.2 (2026-11-25; 5.1.0 shipped 2026-11-02, 5.2.0-beta.2 on the beta tag) —
+https://vitest.dev/blog/vitest-5.html, https://registry.npmjs.org/vitest. v3→v4 (2025-10-22) removed the
 `workspace` key and the `vitest.workspace.ts` file (deprecated since 3.2)
 in favor of `projects`; flattened `poolOptions.*` to top level;
 renamed `maxThreads`/`maxForks` to `maxWorkers` and

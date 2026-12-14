@@ -64,7 +64,7 @@ on write, never typed); the body with the fact, then
 A superseding row edits the existing file instead. Add one index line to
 `MEMORY.md` (`- [Title](file.md) — hook`) and keep the index under 200
 lines: Claude Code loads only the first 200 lines or 25 KB of it at session
-start (code.claude.com/docs/en/memory, fetched 2026-10-29), so a line past
+start (code.claude.com/docs/en/memory, fetched 2026-12-14), so a line past
 the cap is a memory nobody reads. Near the cap, merge or drop the stalest
 line first.
 

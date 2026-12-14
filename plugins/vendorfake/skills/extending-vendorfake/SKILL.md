@@ -26,8 +26,8 @@ the operation id), `method` (the path is served under other methods, listed),
 calls left after comments: fail closed, never a fit). `--mount V` only for a
 multi-vendor process. Then confirm at run time: `GET /__unit/requests?unmatched=true`,
 `GET /__unit/requests/unmatched/near-misses`, the `Vendorfake-Near-Miss` header.
-Known non-fits: Lightspeed in vendorfake is the Retail X-Series API only, and any
-other Lightspeed API is a new vendor package, not a gap; a client that hard-wires
+Known non-fits: `lightspeed` is the Retail X-Series API and `lightspeed-k` the Restaurant
+K-Series (unofficial); any other Lightspeed API is a new vendor package, not a gap; a client that hard-wires
 the vendor host needs a base-URL seam, which is consumer-side; check the next tag first (`GET /v2/channels` arrived in 0.8.0).
 
 ## 2. File it
@@ -47,14 +47,14 @@ syncs item availability"). Never a company, codename or internal system name.
 - Label every reproduced behaviour at the site: `DOCUMENTED` (cite the vendor page and
   check the URL works) or `JUDGMENT` (say why).
 - Red first: the failing vendor test under `tests/unit/<vendor>/` before the handler.
-- A new conformance contract takes the next free C-id AGENTS.md names (C38 at 0.8.0)
+- A new conformance contract takes the next free C-id AGENTS.md names (C39 on main)
   and updates `src/vendorfake/conformance/manifest.json` in the same change.
 - Regenerate `docs/reference` with `uv run python tools/gen_reference.py`, or the
   `docs` row is red.
-- The `prose ratio` row (`tools/prose_ratio.py src --max-total 15`) sat at exactly
-  15.0 at 0.8.0: a docstring that grows needs a trim elsewhere.
+- The `prose ratio` row (`tools/prose_ratio.py src --max-total 15`) read 14.4 on main
+  on 2026-12-14: a docstring counts against it.
 - A CHANGELOG bullet under `## Unreleased`: `* **vendor:** ... (konyklabs/roadmap#N)`.
-- `fidelity fetch (toast)` and `fidelity pin (toast)` need the network; they SKIP
+- `fidelity fetch (toast)` and `fidelity fetch (lightspeed-k)` need the network; they SKIP
   without it and can go red for upstream reasons unrelated to the change.
 
 ## 4. Consume it before the tag
@@ -73,8 +73,8 @@ Move back to the tag the day it ships.
 
 ## Sources
 
-vendorfake at tag v0.8.0 (0145227): AGENTS.md, docs/testing.md, docs/start/install.md,
-docs/concepts/unit.md, tools/self-test.sh, tools/prose_ratio.py; fetched 2026-10-29.
-The docs are silent on how a consumer consumes an unreleased branch (install.md
-covers commit pins; the archive-by-branch form was verified by install). Details in
-`references/`.
+vendorfake at tag v0.11.0 (b1a3d8e), AGENTS.md at main (33172cc): AGENTS.md, docs/testing.md,
+docs/start/install.md, docs/concepts/unit.md, tools/self-test.sh, tools/prose_ratio.py,
+examples/compose-consumer; fetched 2026-12-14. The docs are silent on how a consumer consumes an
+unreleased branch (install.md covers commit pins; the example Dockerfile's comment names the
+branch and sha forms). Details in `references/`.

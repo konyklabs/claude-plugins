@@ -1,6 +1,6 @@
 # pytest-playwright reference
 
-Fetched 2026-10-29 (first 2026-09-02) from playwright.dev/python/docs (test-runners, auth,
+Fetched 2026-12-14 (first 2026-09-02) from playwright.dev/python/docs (test-runners, auth,
 locators, test-assertions, network, pom, debug) and pytest-xdist docs.
 pytest-playwright 0.10.0 (2026-10-08) requires Python >= 3.10 (the docs intro
 page still says 3.8; PyPI wins); asyncio users take `pytest-playwright-asyncio`
@@ -125,7 +125,7 @@ pytest-playwright >= 0.8.0); `expect.set_options(timeout=10_000)` globally in
 
 ## 9. xdist
 
-`pytest -n auto` (xdist: physical cores; `-n logical` needs psutil). The
+`pytest -n auto` (xdist: physical cores; `-n logical` needs Python >= 3.13 or psutil). The
 Playwright docs suggest 2 up to the CPU count and warn that too many
 processes "may notice unexpected behavior". Session fixtures (including
 `browser`) run once per worker. `--dist loadscope|loadfile|loadgroup` keep

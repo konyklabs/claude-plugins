@@ -1,6 +1,6 @@
 # SQLAlchemy test fixtures reference
 
-Fetched 2026-10-29 (first 2026-09-02; re-verified: SQLAlchemy 2.1.6 is the current release and the joined-session recipe is unchanged in its docs; SQLite pooling and pytest-alembic enabling text corrected below). Sources per section.
+Fetched 2026-12-14 (first 2026-09-02; re-verified: SQLAlchemy 2.1.10 is the current release and the joined-session recipe is unchanged in its docs; SQLite pooling and pytest-alembic enabling text corrected below). Sources per section.
 
 ## Contents
 

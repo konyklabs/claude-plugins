@@ -1,6 +1,6 @@
 # The fit check
 
-Fetched 2026-10-29 (first 2026-10-29) from vendorfake at tag v0.8.0 (0145227): docs/concepts/unit.md (near misses, request log), docs/reference/control-plane.md, docs/reference/cli.md, docs/reference/routes-clover.md.
+Fetched 2026-12-14 (first 2026-10-29) from vendorfake at tag v0.11.0 (b1a3d8e): docs/concepts/unit.md (near misses, request log), docs/reference/control-plane.md, docs/reference/cli.md, docs/reference/routes-clover.md.
 
 ## Contents
 
@@ -34,7 +34,7 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/fit_check.py" --routes routes.json --calls 
 - `--routes`: what `vendorfake routes --vendor V --json` prints, a JSON array of
   objects with `method`, `path`, `operation_id` (other keys ignored). cli.md: "--json
   Machine output: one JSON document on stdout, nothing else on stdout." —
-  https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/reference/cli.md (the startup log goes to stderr, so a redirect of stdout is clean).
+  https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/reference/cli.md (the startup log goes to stderr, so a redirect of stdout is clean).
 - `--calls`: one `METHOD /path[?query]` per line; `#` lines and blank lines are
   ignored; a line without a method or with a path not starting `/` exits 2 naming the line,
   and so does a file with no calls left after that (fail closed: an inventory that
@@ -49,7 +49,7 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/fit_check.py" --routes routes.json --calls 
   several vendors under `/<vendor>/`. It is never guessed: a prefixed call without
   it is `missing`, which is the right answer for a wrong base URL.
 
-A sample run against the 0.8.0 Clover table (2026-10-29):
+A sample run against the 0.11.0 Clover table (2026-12-14):
 
 ```
 fit      GET /oauth/v2/authorize  ->  Authorize
@@ -63,7 +63,7 @@ fit_check: 4 fit, 1 method-mismatch, 1 missing
 
 The `method` row is real Clover behaviour the fake reproduces: routes-clover.md
 lists `UpdateItem` as "Sparse update of an item (POST)" —
-https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/reference/routes-clover.md. A consumer sending PUT has a bug, not a gap.
+https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/reference/routes-clover.md. A consumer sending PUT has a bug, not a gap.
 
 ## 3. The runtime oracles
 
@@ -71,28 +71,29 @@ The static check says what the table serves; these say what the consumer actuall
 
 - unit.md: "A path this unit does not serve answers the vendor's own 404 on the
   wire, on every binding, with a `Vendorfake-Near-Miss` header naming the closest
-  routes." — https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/concepts/unit.md#unmatched-requests
+  routes." — https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/concepts/unit.md#unmatched-requests
 - In Python the drivers raise instead: "The Python drivers (`unit()`, `served()`,
   `serve_in_thread()`) turn that answer into `vendorfake.testing.UnmatchedRequest`,
   an `AssertionError`". `driver.requests(unmatched=True)` lists "anything that
-  landed nowhere". — https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/concepts/unit.md#the-request-log-what-was-called
+  landed nowhere". — https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/concepts/unit.md#the-request-log-what-was-called
 - control-plane.md: `GET /__unit/requests/unmatched/near-misses`, "Unmatched
   requests, each with the routes it nearly asked for." —
-  https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/reference/control-plane.md
+  https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/reference/control-plane.md
 - A multi-vendor process: "A path naming no mount is a 404 carrying a
   `vendorfake-mounts` header, which is worth checking first when a base URL looks
-  right and everything 404s." — https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/start/bindings.md#docker-compose
+  right and everything 404s." — https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/start/bindings.md#docker-compose
 - unit.md's own table: "Why did my client get a 404 / near-miss?" — "Request log,
   `unmatched=True`, or the `Vendorfake-Near-Miss` header". —
-  https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/concepts/unit.md#which-one-answers-your-question
+  https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/concepts/unit.md#which-one-answers-your-question
 
 ## 4. Known non-fits
 
 <!-- this section: the repository's own distillation; no vendorfake page states it as a list -->
 
-- **Lightspeed.** vendorfake models Lightspeed Retail X-Series (seed.md's section
-  is titled "Lightspeed Retail X-Series"). A consumer of any other Lightspeed API
-  needs a new vendor package, not a missing route.
+- **Lightspeed.** vendorfake models Lightspeed Retail X-Series (`lightspeed`) and
+  Lightspeed Restaurant K-Series (`lightspeed-k`, V1 authentication; seed.md has a
+  section for each). A consumer of any other Lightspeed API needs a new vendor
+  package, not a missing route.
 - **A hard-wired vendor host.** A vendor SDK or client has to be constructed with
   a base URL the test controls; if the consumer hard-wires the vendor host, the
   seam is the consumer's to add, not a gap in the fake.
@@ -101,12 +102,12 @@ The static check says what the table serves; these say what the consumer actuall
 
 ## 5. Sources
 
-- https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/concepts/unit.md
-- https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/reference/control-plane.md
-- https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/reference/cli.md
-- https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/reference/routes-clover.md
-- https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/start/bindings.md
-- https://github.com/konyklabs/vendorfake/blob/v0.8.0/docs/concepts/seed.md
+- https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/concepts/unit.md
+- https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/reference/control-plane.md
+- https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/reference/cli.md
+- https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/reference/routes-clover.md
+- https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/start/bindings.md
+- https://github.com/konyklabs/vendorfake/blob/v0.11.0/docs/concepts/seed.md
 
 The docs give the oracles but no procedure for an inventory; sections 1 and 4 are
-this repository's. Fetched 2026-10-29.
+this repository's. Fetched 2026-12-14.

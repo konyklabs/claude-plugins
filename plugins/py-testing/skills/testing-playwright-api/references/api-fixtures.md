@@ -1,6 +1,6 @@
 # APIRequestContext fixtures and helpers
 
-Fetched 2026-10-29 (first 2026-09-02) from https://playwright.dev/python/docs/api-testing,
+Fetched 2026-12-14 (first 2026-09-02) from https://playwright.dev/python/docs/api-testing,
 https://playwright.dev/python/docs/test-runners and
 https://playwright.dev/python/docs/api/class-browsercontext.
 

@@ -59,7 +59,8 @@ narrow with `assert isinstance(seed, CloverSeed)` or use `unit("clover")` in you
   (`webhook_receiver()` or the fixture); trigger the change through the fake; `drain()`
   before asserting; then read `receiver.received`.
 - Verify with the vendor's helper: `vendorfake.clover.signer.verify_clover_auth(headers, key)`,
-  `verify_square_signature`, `verify_toast_signature`, `verify_lightspeed_signature`.
+  `verify_square_signature`, `verify_toast_signature`, `verify_lightspeed_signature`;
+  `lightspeed-k` notifications carry optional HTTP Basic, no signature to verify.
 - `subscribe()` refuses an event type the vendor never sends: pick from `seed.event_types`.
 - Clover: `I:*` does not match `IM:` (modifier events); subscribe to both when both matter.
 - Subscribe AFTER `reset()`. The seeded Clover and Toast subscribers ship disabled.
@@ -111,9 +112,9 @@ out). Then: `requests(unmatched=True)`, the `Vendorfake-Near-Miss` header,
 
 ## Sources
 
-vendorfake docs at tag v0.8.0 (0145227): start/bindings.md, concepts/unit.md,
+vendorfake docs at tag v0.11.0 (b1a3d8e): start/bindings.md, concepts/unit.md,
 concepts/seed.md, concepts/chaos.md, concepts/fidelity.md, reference/control-plane.md,
-reference/profiles.md, reference/faults.md, examples/pytest-consumer; fetched 2026-10-29.
+reference/profiles.md, reference/faults.md, examples/pytest-consumer; fetched 2026-12-14.
 The docs do not state the unit of the Clover token reply's expirations (read from
 clover/surface/oauth.py: seconds on the wire, ms in the entity) and do not say which
 Driver calls are safe mid-delivery. Details and quotes in `references/`.

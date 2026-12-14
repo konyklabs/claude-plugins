@@ -1,6 +1,6 @@
 # Permissions and OIDC
 
-Fetched 2026-10-29 from https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax, https://github.blog/changelog/2023-02-02-github-actions-updating-the-default-github_token-permissions-to-read-only/, https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository, https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws, https://github.blog/changelog/2026-04-23-immutable-subject-claims-for-github-actions-oidc-tokens/, https://github.com/aws-actions/configure-aws-credentials.
+Fetched 2026-12-14 from https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax, https://github.blog/changelog/2023-02-02-github-actions-updating-the-default-github_token-permissions-to-read-only/, https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository, https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws, https://github.blog/changelog/2026-04-23-immutable-subject-claims-for-github-actions-oidc-tokens/, https://github.com/aws-actions/configure-aws-credentials.
 
 Contents: permission scopes · resolution order · the read-only default ·
 `permissions: {}` and `id-token: write` · OIDC to AWS · standard and
@@ -52,8 +52,8 @@ set: enterprise or organization default → repository default →
 workflow-level `permissions:` → job-level `permissions:` (a job's own
 block overrides the workflow-level block for that job only, not for
 others) — same URL. Last, a run triggered by a pull request from a fork
-has its write scopes cut to read unless the admin enabled "Send write
-tokens to workflows from pull requests"; `pull_request_target` is exempt
+has its write scopes cut to read (for a private repository's fork policy, unless the admin enabled
+"Send write tokens to workflows from pull requests"); `pull_request_target` is exempt
 and keeps read/write even from a fork, which is why it is a trap.
 
 ## The read-only default since 2023-02-02
@@ -147,7 +147,7 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@0000000000000000000000000000000000000000 # v4
+      - uses: actions/checkout@0000000000000000000000000000000000000000 # v7
       - uses: aws-actions/configure-aws-credentials@0000000000000000000000000000000000000000 # v6
         with:
           role-to-assume: arn:aws:iam::123456789012:role/deploy
@@ -174,4 +174,4 @@ https://github.blog/changelog/2023-02-02-github-actions-updating-the-default-git
 https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository;
 https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws;
 https://github.blog/changelog/2026-04-23-immutable-subject-claims-for-github-actions-oidc-tokens/;
-https://github.com/aws-actions/configure-aws-credentials. Fetched 2026-10-29.
+https://github.com/aws-actions/configure-aws-credentials. Fetched 2026-12-14.
