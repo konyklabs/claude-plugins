@@ -6,7 +6,8 @@ engineering skills), `prod-readiness` (security and readiness scanning),
 `signoff` (end-to-end coverage reconciliation), `terrain` (OpenTofu on AWS),
 `github-actions` (workflows: preflight, review lens, authoring),
 `ts-testing` (Vitest and TypeScript project skills), `vendorfake` (the
-consumer side of the fake vendor APIs).
+consumer side of the fake vendor APIs), `pact` (consumer-driven contract
+tests: writing, sharing, preflight).
 `README.md` says how to install and use them; this file is for working on
 them.
 
@@ -93,4 +94,6 @@ Paste the output in the commit or PR; never say "tests pass" without it.
   planted-defect fixture and answer key in `plugins/github-actions/tests/fixtures/planted-workflows/`.
 - vendorfake script: plugins/vendorfake/skills/extending-vendorfake/scripts/fit_check.py;
   evals scaffold a generic consumer in plugins/vendorfake/evals/adopt-clover-compose/fixture.sh.
-- Driving tasks: konyklabs/roadmap#60, #61, #120, #130, #157, #158 and #180.
+- pact script: `plugins/pact/skills/preflighting-pacts/scripts/preflight.py`;
+  planted-defect fixture and answer key in `plugins/pact/tests/fixtures/planted-pacts/`.
+- Driving tasks: konyklabs/roadmap#60, #61, #120, #130, #157, #158, #180 and #193.
