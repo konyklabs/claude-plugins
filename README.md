@@ -84,8 +84,10 @@ session with `/supervisor:start <task>` or `/supervisor:on`.
 ## First session
 
 Start `claude` in any project. The supervisor's SessionStart hook prints one
-line: it is installed and dormant, and how to arm it. Nothing is pinned,
-denied or injected until you do. Then:
+line: it is installed and dormant, and how to arm it. Until you do, a
+dormant session pins nothing and denies nothing; it may receive a one-line
+suggestion when a specialist agent matches a spawn, and a turn-limit warning
+inside a worker. Then:
 
 ```
 /supervisor:start <task>    the one entry point: arms the session, then interview, brief, triage, cut, budget profile, plan card
@@ -152,14 +154,14 @@ Everything an agent needs to operate the plugins without reading the code.
 | `/pact:sharing-pacts` | pact files into CI with no broker, the open-source broker or PactFlow, selectors, pending and WIP, can-i-deploy, record-deployment |
 | `/pact:preflighting-pacts` | before pushing pact tests or a pact workflow: the ten rules, exit 2 on a blocking row |
 
-**Agents** (spawn by `subagent_type`; never pass `model`, the definition pins it):
+**Agents** (spawn by `subagent_type` with no `model`, since the definition pins it; `supervisor.py agents` lists every installed one with its route, the file shapes a specialist is for):
 
 | agent | model, effort | job | report contract |
 |---|---|---|---|
-| `supervisor:scout` | haiku, low | look-ups; returns `path:line`, never whole files | `## Findings` with path:line |
+| `supervisor:scout` | haiku, medium | look-ups; returns `path:line`, never whole files | `## Findings` with path:line |
 | `supervisor:implementer` | sonnet, medium | implement a written spec, run its tests | worker |
 | `supervisor:senior-implementer` | opus, high | the same, for hard slices | worker |
-| `supervisor:reviewer` | opus, medium | review a diff against its spec | JSON findings with failure scenarios |
+| `supervisor:reviewer` | opus, medium | three modes: a diff against its spec (default), falsify a design note's claims, false-failure on a set of tests | JSON findings with failure scenarios |
 | `supervisor:architect` | fable, high | one structured decision; spawn only with a brief | decision record |
 | `supervisor:worker` | sonnet, medium | catches a bare `general-purpose` spawn; every tool, no spec | none |
 | `py-testing:test-implementer` | sonnet, medium | test slices, four stack skills preloaded | worker |
@@ -181,6 +183,7 @@ is sent back (twice at most).
 |---|---|
 | `supervisor.py status` / `budget show|set|ceiling|history` | the ledger, the budget by number or profile, the ceiling |
 | `supervisor.py check-report FILE --contract worker` | the contract check as a command |
+| `supervisor.py agents [--json]` | every installed agent: model, effort, maxTurns, route, first sentence of its description; routed specialists first |
 | `supervisor.py brief check FILE` / `brief template` | the task-brief lint (headings, one-line task, checkable done items, evidence command, procedure) and the format it fills; the brief skill runs both |
 | `supervisor.py mode [show\|explore\|enforce\|observe] [--user\|--project]` | the mode, per project in the user's file; a project file may only set enforce |
 | `supervisor.py plan build slices.json` / `plan check plan.json` | slices to levels; refuses cycles and same-level file conflicts |
@@ -219,9 +222,11 @@ per-session ledgers, `history.jsonl`, `errors.log`; the scanner writes
 
 ## supervisor in one minute
 
-- Installed is not armed. A session starts dormant: spend is tracked,
-  nothing is pinned, denied or injected, and the model cannot invoke the
-  plugin's skills on its own. You arm it: `/supervisor:start <task>` (the
+- Installed is not armed. A session starts dormant: spend is tracked and
+  the model cannot invoke the plugin's skills on its own; a dormant session
+  pins nothing and denies nothing; it may receive a one-line suggestion when
+  a specialist agent matches a spawn, and a turn-limit warning inside a
+  worker. You arm it: `/supervisor:start <task>` (the
   full flow), `/supervisor:on` (guardrails without a brief) or
   `/supervisor:explore <question>`; `/supervisor:off` stands it down. A project
   that wants it always on sets `mode: enforce` in its config.

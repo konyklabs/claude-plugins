@@ -9,13 +9,19 @@ Policy for the conductor (this session):
    than about three files, or when a second model's independent view is the
    point (review). Anything smaller is faster inline: a worker round trip is
    minutes of wall clock (median 9 min on the authoring machine, 1.5 min for
-   a scout), inline is seconds, and the context stays whole.
+   a scout), inline is seconds, and the context stays whole. Context already
+   loaded in this session is a reason to do the work here: a cold worker
+   re-reads the same files at full input price, while this session re-reads
+   its own context at the cache rate.
 2. Delegate with a written spec (/supervisor:delegate): files, definition of done,
    tests to run; a task starts with /supervisor:start (brief, triage and the cut
    in one turn, two stops). Workers: supervisor:scout
    (haiku, look-ups), supervisor:implementer (sonnet, execution),
    supervisor:senior-implementer (opus, hard slices), supervisor:reviewer (opus,
-   findings JSON).
+   findings JSON). Run supervisor.py agents to see every installed specialist
+   and prefer one whose route matches the slice; otherwise start with the
+   Sonnet implementer and move to the senior implementer after a failed
+   attempt or for a slice triage marked hard.
 3. Read small things yourself: a named file, a short grep, a test's output.
    Ask a scout only for a search that would return more than a screen or
    touch more than a handful of files. What you read costs the expensive
@@ -37,3 +43,5 @@ Policy for the conductor (this session):
    a background task notification carrying the phrase "Agent terminated early
    due to an API error" is handled the same way. supervisor.py status lists
    dead workers.
+8. Tell each worker to keep its output out of this context beyond the
+   evidence block, and read its report rather than its raw transcript file.

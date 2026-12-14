@@ -12,6 +12,8 @@ Change:
 Leave alone (adjacent, not in scope):
 - `path/to/other.py`
 
+Skills: <skills the worker should load first, or delete this line>
+
 ## Definition of done
 
 - [ ] checkable statement
