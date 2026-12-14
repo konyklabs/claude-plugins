@@ -1,6 +1,6 @@
 {
   "name": "pact",
-  "version": "2.6.1",
+  "version": "2.7.0",
   "description": "Pact contract tests written, shared and preflighted for a Python-first stack with a TypeScript frontend consumer: the current pact-python 4 and pact-js APIs with the traps a real run found, a no-broker-to-PactFlow pipeline that needs no rewrite, and a deterministic preflight over pact files, workflows and test sources.",
   "author": {
     "name": "Oleg Konyk",
