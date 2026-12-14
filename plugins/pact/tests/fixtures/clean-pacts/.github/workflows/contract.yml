@@ -1,0 +1,35 @@
+name: contract
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+env:
+  PACT_BROKER_BASE_URL: ${{ vars.PACT_BROKER_BASE_URL }}
+jobs:
+  consumer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@0123456789abcdef0123456789abcdef01234567 # v4
+      - name: Publish pacts
+        run: >-
+          pact-broker-cli publish ./pacts
+          --consumer-app-version ${{ github.sha }}
+          --branch ${{ github.ref_name }}
+  can-i-deploy:
+    needs: consumer
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Can I deploy
+        run: pact-broker-cli can-i-deploy --pacticipant web --version ${{ github.sha }} --to-environment production
+  deploy:
+    needs: [can-i-deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Deploy
+        run: ./scripts/deploy.sh
+      - name: Record deployment
+        run: pact-broker-cli record-deployment --pacticipant web --version ${{ github.sha }} --environment production

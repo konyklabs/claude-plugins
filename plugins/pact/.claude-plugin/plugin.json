@@ -1,0 +1,20 @@
+{
+  "name": "pact",
+  "version": "2.6.1",
+  "description": "Pact contract tests written, shared and preflighted for a Python-first stack with a TypeScript frontend consumer: the current pact-python 4 and pact-js APIs with the traps a real run found, a no-broker-to-PactFlow pipeline that needs no rewrite, and a deterministic preflight over pact files, workflows and test sources.",
+  "author": {
+    "name": "Oleg Konyk",
+    "url": "https://olegkonyk.com"
+  },
+  "homepage": "https://github.com/konyklabs/claude-plugins",
+  "repository": "https://github.com/konyklabs/claude-plugins",
+  "license": "MIT",
+  "keywords": [
+    "pact",
+    "contract-testing",
+    "consumer-driven",
+    "pytest",
+    "vitest",
+    "pact-broker"
+  ]
+}

@@ -1,0 +1,4 @@
+{
+  // not a pact, and not strict JSON: must be ignored, not reported
+  "compilerOptions": { "strict": true }
+}

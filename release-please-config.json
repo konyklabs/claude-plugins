@@ -44,6 +44,11 @@
           "type": "json",
           "path": "plugins/vendorfake/.claude-plugin/plugin.json",
           "jsonpath": "$.version"
+        },
+        {
+          "type": "json",
+          "path": "plugins/pact/.claude-plugin/plugin.json",
+          "jsonpath": "$.version"
         }
       ]
     }

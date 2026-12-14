@@ -1,0 +1,5 @@
+{
+  "consumer": { "name": "admin" },
+  "provider": { "name": "users-api" },
+  "interactions": [
+    { "description": "a request for user 1",

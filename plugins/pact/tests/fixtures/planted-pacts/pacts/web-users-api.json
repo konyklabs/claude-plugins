@@ -1,0 +1,72 @@
+{
+  "consumer": { "name": "web" },
+  "provider": { "name": "users-api" },
+  "interactions": [
+    {
+      "description": "a request for user 123",
+      "providerStates": [{ "name": "the user exists", "params": { "id": 123 } }],
+      "request": { "method": "GET", "path": "/users/123" },
+      "response": {
+        "status": 200,
+        "body": {
+          "content": {
+            "id": 123,
+            "name": "Alice",
+            "createdAt": "2026-12-14T10:00:00Z",
+            "requestId": "3f2b8c1e-9d4a-4e7b-8c2f-1a2b3c4d5e6f"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "matchingRules": {
+          "body": {
+            "$.id": { "combine": "AND", "matchers": [{ "match": "integer" }] },
+            "$.name": { "combine": "AND", "matchers": [{ "match": "type" }] }
+          }
+        }
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a request for user 123",
+      "providerStates": [{ "name": "the user exists", "params": { "id": 123 } }],
+      "request": { "method": "GET", "path": "/users/123" },
+      "response": {
+        "status": 200,
+        "body": { "content": { "id": 123, "name": "Alice" }, "contentType": "application/json", "encoded": false },
+        "matchingRules": { "body": { "$": { "combine": "AND", "matchers": [{ "match": "type" }] } } }
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a request for user 7",
+      "request": { "method": "GET", "path": "/users/7" },
+      "response": {
+        "status": 200,
+        "body": { "content": { "id": 7, "name": "Ada" }, "contentType": "application/json", "encoded": false }
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a request to create a user",
+      "providerStates": [{ "name": "no users exist" }],
+      "request": {
+        "method": "POST",
+        "path": "/users",
+        "headers": {
+          "Authorization": ["Bearer Zx9Qe7Lm2Rt5Vb8Nc4Kd1Hs6"]
+        }
+      },
+      "response": { "status": 201 },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a request for a deleted user",
+      "providerStates": [{ "name": "the user was deleted", "params": { "id": 42 } }],
+      "request": { "method": "GET", "path": "/users/42" },
+      "response": { "status": 404 },
+      "type": "Synchronous/HTTP"
+    }
+  ],
+  "metadata": { "pactSpecification": { "version": "4.0" } }
+}

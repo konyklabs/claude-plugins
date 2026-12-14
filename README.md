@@ -14,6 +14,7 @@ step that can be a script is a script.
 | **github-actions** | GitHub Actions workflows: a preflight that runs actionlint and zizmor when on PATH (never installed, reduced to counts) and eleven structural rules for the pinning, permissions, `pull_request_target` and injection traps, a review lens with an Opus reviewer agent, and authoring references for reusable workflows, permissions and OIDC, supply chain and runtime shape. | `github-actions@konyklabs-plugins` |
 | **ts-testing** | Vitest and TypeScript project skills, the py-testing shape for the TypeScript side: config shared with Vite, mocking and fake-timer rules, `test.extend` fixtures, typecheck mode, CI reporters and sharding; tsconfig for Node with `nodenext`, the TypeScript 6 and 7 default changes, strictness adoption, project references, type stripping; and a Sonnet test-implementer with both skills preloaded. | `ts-testing@konyklabs-plugins` |
 | **vendorfake** | Skills for a consumer of vendorfake, the fake vendor APIs (Clover, Square, Toast, Lightspeed): adopting one into an e2e compose stack pinned to a release archive, testing against an installed fake, and extending the fake when it lacks a route, with a deterministic route fit check and evals that prove each skill triggers. | `vendorfake@konyklabs-plugins` |
+| **pact** | Pact contract tests, Python first with a TypeScript frontend consumer: the current pact-python 4 and pact-js APIs and the traps a real run found (merge-on-write, state handlers bound by name, a verifier host mismatch, an unawaited `executeTest` that passes), a review lens, sharing pacts from no broker to PactFlow with no rewrite, and a preflight over pact files, workflows and test sources with ten rules. | `pact@konyklabs-plugins` |
 | **signoff** | Reconciles an application's end-to-end coverage against what it does: explore, mine, tile, fill, report, human-readable test cases. Tiling coverage, recording test cases and the sign-off report are built and script-driven; explore and mine have no agent yet, so nothing yet writes `.qa/map.json` or `.qa/rules.json` on its own. | `signoff@konyklabs-plugins` |
 
 Requirements: Claude Code 2.1.255 or later, `python3` 3.9 or later on PATH.
@@ -36,6 +37,7 @@ claude plugin install terrain@konyklabs-plugins
 claude plugin install github-actions@konyklabs-plugins
 claude plugin install ts-testing@konyklabs-plugins
 claude plugin install vendorfake@konyklabs-plugins
+claude plugin install pact@konyklabs-plugins
 ```
 
 Until the first pull request has merged, add the branch instead:
@@ -46,7 +48,7 @@ has the checkout, copy the zips, load them directly.
 
 ```
 bash scripts/dist.sh                       # dist/<plugin>.zip, from the committed tree, each scanned
-claude --plugin-dir supervisor.zip --plugin-dir py-testing.zip --plugin-dir prod-readiness.zip --plugin-dir signoff.zip --plugin-dir terrain.zip --plugin-dir github-actions.zip --plugin-dir ts-testing.zip --plugin-dir vendorfake.zip
+claude --plugin-dir supervisor.zip --plugin-dir py-testing.zip --plugin-dir prod-readiness.zip --plugin-dir signoff.zip --plugin-dir terrain.zip --plugin-dir github-actions.zip --plugin-dir ts-testing.zip --plugin-dir vendorfake.zip --plugin-dir pact.zip
 ```
 
 The zips are `git archive` output (nothing ignored can be inside) and each
@@ -58,7 +60,7 @@ An installed plugin is a versioned copy; edits in the checkout are not seen
 until `version` in its `plugin.json` changes, so use `--plugin-dir` while
 developing.
 
-Verify: `claude plugin list` shows the eight as enabled; `claude plugin
+Verify: `claude plugin list` shows the nine as enabled; `claude plugin
 details supervisor` shows 10 skills, 6 agents, 6 hooks and about 1,500
 always-on tokens per session.
 
@@ -146,6 +148,9 @@ Everything an agent needs to operate the plugins without reading the code.
 | `/vendorfake:adopting-vendorfake` | wiring a vendor fake into compose or an e2e tier |
 | `/vendorfake:testing-against-vendorfake` | a test against an installed fake, a 404, a missing webhook, a flaky shared unit |
 | `/vendorfake:extending-vendorfake` | the fake lacks a route: fit check, file, build, consume before the tag |
+| `/pact:writing-pact-tests` | a consumer Pact test or a provider verification in pytest or Vitest, a pact file with stale interactions, a verifier that hangs or fails with no detail, reviewing Pact tests |
+| `/pact:sharing-pacts` | pact files into CI with no broker, the open-source broker or PactFlow, selectors, pending and WIP, can-i-deploy, record-deployment |
+| `/pact:preflighting-pacts` | before pushing pact tests or a pact workflow: the ten rules, exit 2 on a blocking row |
 
 **Agents** (spawn by `subagent_type`; never pass `model`, the definition pins it):
 
@@ -323,6 +328,23 @@ file, build in the fake's conventions, and consume the branch before its
 tag. Three evals, one per skill; `adopt-clover-compose` scaffolds a small
 generic consumer first, so it runs with `--scaffold`.
 
+## pact in one minute
+
+Three skills, no agent. `writing-pact-tests`: when a contract test is the
+right test, docs first (the docs.pact.io Python page describes the removed
+client), the consumer and provider workflows, and the trap table from a
+real run with pact-python 4.2.0 and pact-js 17.1.4: one `Pact` per test,
+write only on success, delete the pact directory once on the xdist
+controller, a listening server in a thread, `Verifier` host matching the
+transport, state handlers bound by name, `verify()` detail in `output()`,
+`await executeTest`. References for Python, TypeScript and the review lens.
+`sharing-pacts`: no broker, the open-source broker, PactFlow, and the
+no-rewrite rule (`PACT_BROKER_*` only, SHA and branch, results from CI).
+`preflighting-pacts`: `scripts/preflight.py` over pact files, workflows and
+test sources; findings are `path:line rule`, never a value; exit 2 on a
+duplicate description, a missing spec version or a secret-shaped value.
+Three scaffolded evals, one per skill, not yet run.
+
 ## Development
 
 ```
@@ -367,6 +389,7 @@ plugins/signoff/                       formats.md, skills/ (4: exploring-app, ti
 plugins/github-actions/               skills/ (3: authoring-workflows with references, preflighting-workflows with scripts/preflight.py, reviewing-workflows), agents/, tests/ (planted-workflows fixture), evals/
 plugins/ts-testing/                   skills/ (2: testing-vitest, testing-typescript-projects, with references), agents/, evals/; no scripts
 plugins/vendorfake/                    skills/ (3: adopting-vendorfake, testing-against-vendorfake, extending-vendorfake with scripts/fit_check.py), tests/, evals/; no agents
+plugins/pact/                          skills/ (3: writing-pact-tests with references, sharing-pacts, preflighting-pacts with scripts/preflight.py), tests/ (planted-pacts and clean-pacts fixtures), evals/; no agents
 scripts/                               validate.sh, audit-deps.sh, dist.sh
 docs/                                  ARCHITECTURE.md, COST-TRACKING.md, PLAYBOOK.md
 .github/workflows/                     validate (manifests, audit, hooks on 3.9 and 3.13) plus the org callers
