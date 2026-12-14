@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.7.0](https://github.com/konyklabs/claude-plugins/compare/v2.6.1...v2.7.0) (2026-12-14)
+
+
+### Features
+
+* **pact:** add the pact plugin for contract tests (konyklabs/roadmap[#193](https://github.com/konyklabs/claude-plugins/issues/193)) ([#47](https://github.com/konyklabs/claude-plugins/issues/47)) ([7455898](https://github.com/konyklabs/claude-plugins/commit/74558989dec431d1542e13492acf33bd53f6b716))
+* **supervisor:** route delegated work to specialists and domain skills (konyklabs/roadmap[#193](https://github.com/konyklabs/claude-plugins/issues/193)) ([#49](https://github.com/konyklabs/claude-plugins/issues/49)) ([31478c6](https://github.com/konyklabs/claude-plugins/commit/31478c690c8de8e6b373a11b31349bda175c21a0))
+
 ## [2.6.1](https://github.com/konyklabs/claude-plugins/compare/v2.6.0...v2.6.1) (2026-12-14)
 
 
